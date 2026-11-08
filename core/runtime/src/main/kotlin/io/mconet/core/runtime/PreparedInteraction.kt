@@ -6,6 +6,7 @@ import io.mconet.core.domain.CompatibilityPolicy
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ServiceAccess
+import io.mconet.core.spi.InteractionExecutionComponents
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
 import io.mconet.core.spi.PayloadDecoder
@@ -32,8 +33,9 @@ import kotlin.time.Instant
  * [resolvedServiceAccess]. That merged access is also [request]'s access layer.
  * [executionPlan] is the plan returned by one [TaskProtocolAdapter.preparePlan]
  * call. [payloadEncoder], [successPayloadDecoder], [errorPayloadDecoder], and
- * [transport] are the four selected instances. This value does not encode or
- * send a model request.
+ * [transport] are the four selected instances. [executionComponents] is the
+ * frozen snapshot of those choices, the handler resolver, and the handler
+ * list. This value does not encode or send a model request.
  */
 class PreparedInteraction internal constructor(
     /** Normalized request for this call. */
@@ -70,6 +72,8 @@ class PreparedInteraction internal constructor(
     val errorPayloadDecoder: PayloadDecoder,
     /** Transport selected for the call. */
     val transport: Transport,
+    /** Frozen components for this call. Later stages do not replace them. */
+    val executionComponents: InteractionExecutionComponents,
     /** Client defaults visible to later stages. */
     val clientConfiguration: ModelClientConfiguration,
     /** Options supplied for this call. */

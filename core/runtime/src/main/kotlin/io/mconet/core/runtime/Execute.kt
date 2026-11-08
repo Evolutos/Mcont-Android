@@ -81,57 +81,48 @@ suspend fun execute(
     coroutineContext.ensureActive()
 
     // Mode, policy, and ceilings are call settings. They do not rewrite the target or task.
-    val settings = resolveCallSettings(options, defaultMode)
-    // The reader is resolved before any adapter supports call. Other modes do not keep one.
-    val serverStreamReader =
-        resolveServerStreamReader(
-            settings.mode,
-            options.components,
-            clientConfiguration.components,
-        )
-    // supports reads the task descriptor. A rejected adapter does not reach access resolution.
-    val taskProtocolAdapter =
-        selectTaskProtocolAdapter(
-            normalizedRequest,
-            settings.mode,
-            options.components,
-            clientConfiguration.components,
-        )
-    // An injected resolver replaces the default. Its result is not merged again.
-    val serviceAccessResolver = selectServiceAccessResolver(options.components, clientConfiguration.components)
-    val resolvedServiceAccess =
-        resolveServiceAccess(
-            serviceAccessResolver,
+    val resolved =
+        resolveIntegration(
             normalizedRequest,
             options,
             clientConfiguration,
             integrationServiceAccess,
+            resolveCallSettings(options, defaultMode),
         )
-    // The copy carries the merged access. The caller's request object is left unchanged.
-    val plannedRequest = normalizedRequest.copy(serviceAccess = resolvedServiceAccess)
-    val executionPlan = prepareExecutionPlan(taskProtocolAdapter, plannedRequest, settings.mode, settings.policy)
     // The mode gate has passed. Only the four single-value roles use this precedence.
     val selected = selectExecutionComponents(options.components, clientConfiguration.components, componentSources)
     // A mismatched explicit port fails here. A lower-priority component is not selected instead.
-    validateExecutionContracts(executionPlan, selected)
+    validateExecutionContracts(resolved.executionPlan, selected)
+    val executionComponents =
+        freezeExecutionSnapshot(
+            resolved.settings.mode,
+            resolved.taskProtocolAdapter,
+            resolved.serviceAccessResolver,
+            selected,
+            resolved.serverStreamReader,
+            options.components,
+            clientConfiguration.components,
+            resolved.executionPlan,
+        )
     return PreparedInteraction(
-        request = plannedRequest,
+        request = resolved.plannedRequest,
         sourceRequest = request,
-        mode = settings.mode,
-        policy = settings.policy,
-        maxResponseBodyBytes = settings.maxResponseBodyBytes,
-        maxStreamingErrorBodyBytes = settings.maxStreamingErrorBodyBytes,
-        maxFrameBytes = settings.maxFrameBytes,
-        deadline = settings.deadline,
-        serverStreamReader = serverStreamReader,
-        taskProtocolAdapter = taskProtocolAdapter,
-        serviceAccessResolver = serviceAccessResolver,
-        resolvedServiceAccess = resolvedServiceAccess,
-        executionPlan = executionPlan,
+        mode = resolved.settings.mode,
+        policy = resolved.settings.policy,
+        maxResponseBodyBytes = resolved.settings.maxResponseBodyBytes,
+        maxStreamingErrorBodyBytes = resolved.settings.maxStreamingErrorBodyBytes,
+        maxFrameBytes = resolved.settings.maxFrameBytes,
+        deadline = resolved.settings.deadline,
+        serverStreamReader = resolved.serverStreamReader,
+        taskProtocolAdapter = resolved.taskProtocolAdapter,
+        serviceAccessResolver = resolved.serviceAccessResolver,
+        resolvedServiceAccess = resolved.resolvedServiceAccess,
+        executionPlan = resolved.executionPlan,
         payloadEncoder = selected.payloadEncoder,
         successPayloadDecoder = selected.successPayloadDecoder,
         errorPayloadDecoder = selected.errorPayloadDecoder,
         transport = selected.transport,
+        executionComponents = executionComponents,
         clientConfiguration = clientConfiguration,
         options = options,
     )
@@ -146,7 +137,7 @@ suspend fun execute(
  *
  * @throws ModelInteractionException when planning fails or [mode] is outside those two.
  */
-private fun prepareExecutionPlan(
+internal fun prepareExecutionPlan(
     adapter: TaskProtocolAdapter,
     request: ModelRequest,
     mode: InteractionMode,
@@ -187,7 +178,7 @@ private fun unsupportedInteractionMode(): ModelInteractionError {
  *
  * @throws ModelInteractionException when [resolver] returns a failure.
  */
-private fun resolveServiceAccess(
+internal fun resolveServiceAccess(
     resolver: ServiceAccessResolver,
     request: ModelRequest,
     options: InteractionOptions,
@@ -215,7 +206,7 @@ private fun resolveServiceAccess(
  * The call slot replaces the client slot. When both are absent, the built-in
  * merger is used. The selected resolver is the only one invoked.
  */
-private fun selectServiceAccessResolver(
+internal fun selectServiceAccessResolver(
     options: RuntimeComponents,
     client: RuntimeComponents,
 ): ServiceAccessResolver {
@@ -232,7 +223,7 @@ private fun selectServiceAccessResolver(
  *
  * @throws ModelInteractionException when a server stream has no reader.
  */
-private fun resolveServerStreamReader(
+internal fun resolveServerStreamReader(
     mode: InteractionMode,
     options: RuntimeComponents,
     client: RuntimeComponents,

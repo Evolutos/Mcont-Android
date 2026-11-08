@@ -86,8 +86,9 @@ class PrepareExecutionPlanTest {
         assertEquals(InteractionMode.unary, adapter.plannedMode)
         assertEquals(CompatibilityPolicy.strict, adapter.plannedPolicy)
         assertEquals(1, adapter.preparePlanCalls)
-        assertEquals(0, adapter.buildRequestCalls)
+        assertEquals(1, adapter.buildRequestCalls)
         assertSame(plan, prepared.executionPlan)
+        assertSame(prepared.request, adapter.builtRequest)
     }
 
     /**
@@ -114,11 +115,12 @@ class PrepareExecutionPlanTest {
                 )
             }
 
-        // server_stream is inside the gate, so the plan is kept and buildRequest is not called.
+        // server_stream is inside the gate, so the plan is kept and the payload is built once.
         assertEquals(InteractionMode.serverStream, adapter.plannedMode)
         assertEquals(1, adapter.preparePlanCalls)
-        assertEquals(0, adapter.buildRequestCalls)
+        assertEquals(1, adapter.buildRequestCalls)
         assertSame(plan, prepared.executionPlan)
+        assertSame(plan, adapter.builtPlan)
     }
 
     /**
@@ -253,6 +255,12 @@ private class PlanningAdapter(
     /** Times [buildRequest] was called. */
     var buildRequestCalls: Int = 0
 
+    /** Request supplied to [buildRequest], when that call happened. */
+    var builtRequest: ModelRequest? = null
+
+    /** Plan supplied to [buildRequest], when that call happened. */
+    var builtPlan: ProtocolExecutionPlan? = null
+
     /** Request received by the last [preparePlan] call. */
     var plannedRequest: ModelRequest? = null
 
@@ -302,14 +310,16 @@ private class PlanningAdapter(
     }
 
     /**
-     * Records a build that this stage must not make.
+     * Records one payload build and returns the same [plan] instance.
      */
     override fun buildRequest(
         request: ModelRequest,
         plan: ProtocolExecutionPlan,
     ): ProcessingResult<ProtocolRequestPlan> {
-        // Planning stops after the plan. A call here would have started the next stage.
+        // The request is the copy after image reading. This method does not encode it.
         buildRequestCalls += 1
+        builtRequest = request
+        builtPlan = plan
         return ProcessingResult.Success(
             ProtocolRequestPlan(ErasedRuntimeValue(plan.requestTypeId, "payload"), plan),
         )

@@ -52,6 +52,9 @@ import kotlin.coroutines.coroutineContext
  * snapshot and before any credential: inline bytes are copied, a data URI is
  * decoded locally, and an http(s) URI uses [ModelClientConfiguration.imageSourceReader]
  * with [ModelClientConfiguration.maxImageBytes]. An empty catalog is not read.
+ * [TaskProtocolAdapter.buildRequest] then runs once on that request and the
+ * validated plan. The payload is kept. A different plan in the return value
+ * does not replace the validated plan.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -108,34 +111,14 @@ suspend fun execute(
             clientConfiguration.components,
             resolved.executionPlan,
         )
-    // Image bytes are read after the snapshot and before any credential or model send.
-    val materializedRequest =
-        materializeImageArtifacts(
-            resolved.plannedRequest,
-            clientConfiguration.imageSourceReader,
-            clientConfiguration.maxImageBytes,
-        )
-    return PreparedInteraction(
-        request = materializedRequest,
-        sourceRequest = request,
-        mode = resolved.settings.mode,
-        policy = resolved.settings.policy,
-        maxResponseBodyBytes = resolved.settings.maxResponseBodyBytes,
-        maxStreamingErrorBodyBytes = resolved.settings.maxStreamingErrorBodyBytes,
-        maxFrameBytes = resolved.settings.maxFrameBytes,
-        deadline = resolved.settings.deadline,
-        serverStreamReader = resolved.serverStreamReader,
-        taskProtocolAdapter = resolved.taskProtocolAdapter,
-        serviceAccessResolver = resolved.serviceAccessResolver,
-        resolvedServiceAccess = resolved.resolvedServiceAccess,
-        executionPlan = resolved.executionPlan,
-        payloadEncoder = selected.payloadEncoder,
-        successPayloadDecoder = selected.successPayloadDecoder,
-        errorPayloadDecoder = selected.errorPayloadDecoder,
-        transport = selected.transport,
-        executionComponents = executionComponents,
-        clientConfiguration = clientConfiguration,
-        options = options,
+    // Images and the unencoded payload come after the snapshot and before any credential.
+    return assemblePreparedInteraction(
+        request,
+        resolved,
+        selected,
+        executionComponents,
+        clientConfiguration,
+        options,
     )
 }
 

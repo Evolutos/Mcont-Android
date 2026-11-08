@@ -22,6 +22,8 @@ import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.OpenIdentifier
 import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.spi.ComponentDescriptor
+import io.mconet.core.spi.StreamingByteTransport
+import io.mconet.core.spi.StreamingTransportResponse
 import io.mconet.core.spi.Transport
 import io.mconet.core.spi.TransportContext
 import io.mconet.core.spi.TransportRequest
@@ -29,6 +31,8 @@ import io.mconet.core.spi.TransportResponse
 import io.mconet.core.spi.TransportResponseMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.io.readByteArray
 
 /**
@@ -44,7 +48,8 @@ import kotlinx.io.readByteArray
  */
 class KtorHttpTransport(
     engine: HttpClientEngine,
-) : Transport {
+) : Transport,
+    StreamingByteTransport {
     private val httpClient: HttpClient =
         HttpClient(engine) {
             // Model calls must not follow a 3xx response.
@@ -75,15 +80,58 @@ class KtorHttpTransport(
     ): TransportResponse {
         val response = execute(request)
         return TransportResponse(
-            metadata =
-                TransportResponseMetadata(
-                    outcome = outcomeForStatus(response.status.value),
-                    statusCode = response.status.value,
-                    headers = headerFields(response),
-                ),
+            metadata = responseMetadata(response),
             body = readBoundedBody(response, context.maxResponseBodyBytes),
         )
     }
+
+    /**
+     * Opens [request] and returns its body as frames.
+     *
+     * Metadata is available before the body is collected. Each frame is one
+     * read from the response channel, limited to [FRAME_BYTES] and to the
+     * bytes still allowed by [TransportContext.maxResponseBodyBytes]. Frames
+     * are not joined into one array. A further unread byte past the ceiling
+     * cancels the call with [ModelInteractionErrorCodes.RESPONSE_BODY_TOO_LARGE].
+     */
+    override suspend fun open(
+        request: TransportRequest,
+        context: TransportContext,
+    ): StreamingTransportResponse {
+        val response = execute(request)
+        val channel = response.bodyAsChannel()
+        return StreamingTransportResponse(
+            metadata = responseMetadata(response),
+            body = frames(response, channel, context.maxResponseBodyBytes),
+        )
+    }
+
+    /**
+     * Emits channel reads without assembling them.
+     *
+     * A read stops at the frame size or at the remaining ceiling, whichever
+     * is smaller. Bytes beyond the ceiling are not emitted.
+     */
+    private fun frames(
+        response: HttpResponse,
+        channel: ByteReadChannel,
+        maxBytes: Long,
+    ): Flow<ImmutableBytes> =
+        flow {
+            var accepted = 0L
+            while (!channel.exhausted()) {
+                val room = maxBytes - accepted
+                val bytes = channel.readBuffer(minOf(room, FRAME_BYTES.toLong())).readByteArray()
+                if (bytes.isEmpty()) {
+                    break
+                }
+                accepted += bytes.size.toLong()
+                emit(ImmutableBytes.copyOf(bytes))
+                if (accepted == maxBytes && !channel.exhausted()) {
+                    throw cancelOversizedBody(response, channel)
+                }
+            }
+        }
 
     /**
      * Reads [response] until [maxBytes], then stops.
@@ -171,6 +219,18 @@ private fun outcomeForStatus(status: Int): TransportOutcome =
     }
 
 /**
+ * Copies the status and headers from [response].
+ *
+ * The outcome follows the status. The body is not part of this value.
+ */
+private fun responseMetadata(response: HttpResponse): TransportResponseMetadata =
+    TransportResponseMetadata(
+        outcome = outcomeForStatus(response.status.value),
+        statusCode = response.status.value,
+        headers = headerFields(response),
+    )
+
+/**
  * Copies response headers without combining repeated names.
  *
  * Each value stays a separate field. Names are stored as header tokens.
@@ -184,6 +244,9 @@ private fun headerFields(response: HttpResponse): List<HeaderField> {
     }
     return fields
 }
+
+/** Largest body slice returned as one frame. */
+private const val FRAME_BYTES: Int = 8192
 
 /** First success status. */
 private const val HTTP_SUCCESS_START: Int = 200

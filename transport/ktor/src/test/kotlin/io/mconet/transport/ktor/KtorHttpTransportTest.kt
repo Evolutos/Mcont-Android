@@ -20,6 +20,7 @@ import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.domain.UriValue
 import io.mconet.core.spi.TransportContext
 import io.mconet.core.spi.TransportRequest
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -154,7 +155,42 @@ class KtorHttpTransportTest {
         assertFalse(error.toString().contains("TEST_ONLY_DO_NOT_USE"))
         engine.close()
     }
+
+    @Test
+    fun openReturnsChannelFramesWithoutOneCompleteArray() {
+        val payload = ByteArray(FRAME_BOUNDARY) { index -> (index % 251).toByte() }
+        val engine =
+            MockEngine {
+                respond(
+                    content = payload,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf("X-Trace", "kept"),
+                )
+            }
+        val transport = KtorHttpTransport(engine)
+        val opened =
+            runBlocking {
+                transport.open(
+                    TransportRequest(
+                        method = "GET",
+                        url = UriValue.absolute("https://models.example/v1"),
+                    ),
+                    TransportContext(deadline = null, maxResponseBodyBytes = 20_000),
+                )
+            }
+        assertEquals(TransportOutcome.success, opened.metadata.outcome)
+        assertEquals(200, opened.metadata.statusCode)
+        assertEquals(listOf(HeaderField.of("x-trace", "kept")), opened.metadata.headers)
+        val frames = runBlocking { opened.body.toList() }
+        assertEquals(2, frames.size)
+        assertEquals(8_192, frames[0].toByteArray().size)
+        assertEquals(1, frames[1].toByteArray().size)
+        assertEquals(payload.toList(), frames.flatMap { it.toByteArray().toList() })
+        engine.close()
+    }
 }
+
+private const val FRAME_BOUNDARY: Int = 8193
 
 private fun sampleRequest(kind: String): TransportRequest =
     TransportRequest(

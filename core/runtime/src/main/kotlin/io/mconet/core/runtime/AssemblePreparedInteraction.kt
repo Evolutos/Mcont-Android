@@ -13,7 +13,9 @@ import io.mconet.core.spi.ModelClientConfiguration
  * The caller's [sourceRequest] is not modified. Image bytes are copied or read
  * before [buildProtocolRequest]. The stored plan remains the validated plan.
  * A redacted observation is published after the transport request exists and
- * before any authorization handler runs.
+ * before any authorization handler runs. The handler is selected and then the
+ * validated plan's body-signing mode is checked. A mode other than `none`
+ * fails before that handler is applied.
  */
 internal suspend fun assemblePreparedInteraction(
     sourceRequest: ModelRequest,
@@ -48,12 +50,14 @@ internal suspend fun assemblePreparedInteraction(
         )
     // The observation cannot see the body, query values, or an authorization header.
     publishPreAuthorization(transportRequest, options.monitor)
-    // Selection happens after the snapshot and before apply or send.
+    // Selection happens after the snapshot and before the signing gate or send.
     val authorizationHandler =
         selectAuthorizationHandler(
             executionComponents,
             resolved.resolvedServiceAccess.authorization,
         )
+    // The validated plan is the one that was checked. A handler is not applied here.
+    requireSupportedBodySigningMode(resolved.executionPlan.bodySigningMode)
     return PreparedInteraction(
         request = materializedRequest,
         sourceRequest = sourceRequest,

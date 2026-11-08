@@ -43,7 +43,8 @@ import kotlin.time.Instant
  * [transportRequest] uses [executionPlan] for the method, path, and media type,
  * and the merged access for the endpoint, remaining headers, and query.
  * [authorizationHandler] is the one handler selected for the merged access.
- * It has not been applied. [payloadEncoder],
+ * It has not been applied. [executionPlan] uses body-signing mode `none`;
+ * any other mode fails before this value is returned. [payloadEncoder],
  * [successPayloadDecoder], [errorPayloadDecoder], and
  * [transport] are the four selected instances. [executionComponents] is the
  * frozen snapshot of those choices, the handler resolver, and the handler

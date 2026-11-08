@@ -1,0 +1,3 @@
+# ktlint owns formatting and style. Detekt keeps structural and correctness rules.
+style:
+  active: false

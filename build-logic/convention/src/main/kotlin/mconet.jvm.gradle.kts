@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     `java-library`
     id("org.jlleitschuh.gradle.ktlint")
+    id("dev.detekt")
 }
 
 group = checkNotNull(findProperty("group") as String?) {
@@ -34,4 +35,14 @@ artifactNames[path]?.let { artifactName ->
 
 extensions.configure<KotlinJvmProjectExtension>("kotlin") {
     jvmToolchain(17)
+}
+
+extensions.configure<dev.detekt.gradle.extensions.DetektExtension>("detekt") {
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom(rootProject.layout.projectDirectory.file("config/detekt/detekt.yml"))
+}
+
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    jvmTarget.set("17")
 }

@@ -46,10 +46,10 @@ import kotlin.test.assertTrue
  */
 class SelectTaskProtocolAdapterTest {
     /**
-     * Keeps an injected adapter that supports the call and does not prepare a plan.
+     * Keeps an injected adapter that supports the call and then prepares its plan once.
      */
     @Test
-    fun usesASupportingAdapterWithoutPreparingAPlan() {
+    fun usesASupportingAdapterAndPreparesItsPlan() {
         val adapter = recordingAdapter(supported = true)
         val resolver = recordingResolver(ProcessingResult.Success(recordingAdapter(supported = true)))
         val request = request()
@@ -71,12 +71,12 @@ class SelectTaskProtocolAdapterTest {
                 )
             }
 
-        // supports sees the task descriptor and the resolved mode. The resolver and preparePlan stay idle.
+        // supports sees the task descriptor and the resolved mode. The resolver stays idle.
         assertSame(adapter, prepared.taskProtocolAdapter)
         assertEquals(1, adapter.supportsCalls)
         assertSame(request.task.descriptor, adapter.lastTask)
         assertEquals(InteractionMode.serverStream, adapter.lastMode)
-        assertEquals(0, adapter.preparePlanCalls)
+        assertEquals(1, adapter.preparePlanCalls)
         assertEquals(0, resolver.calls)
     }
 
@@ -131,13 +131,13 @@ class SelectTaskProtocolAdapterTest {
                 )
             }
 
-        // The resolver receives the task descriptor. Its adapter is not asked supports or preparePlan.
+        // The resolver receives the task descriptor. Its adapter is not asked supports.
         assertSame(resolved, prepared.taskProtocolAdapter)
         assertEquals(1, resolver.calls)
         assertSame(request.task.descriptor, resolver.lastTask)
         assertEquals(InteractionMode.unary, resolver.lastMode)
         assertEquals(0, resolved.supportsCalls)
-        assertEquals(0, resolved.preparePlanCalls)
+        assertEquals(1, resolved.preparePlanCalls)
     }
 
     /**

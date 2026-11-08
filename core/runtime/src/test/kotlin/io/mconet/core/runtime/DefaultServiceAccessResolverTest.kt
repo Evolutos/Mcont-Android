@@ -304,9 +304,10 @@ class DefaultServiceAccessResolverTest {
                 )
             }
 
-        // The request layer remains the caller's layer. The merged value is a separate object.
+        // The caller's request keeps its layer. The prepared copy carries the merged access.
         assertSame(request, prepared.sourceRequest)
-        assertSame(requestAccess, prepared.request.serviceAccess)
+        assertSame(requestAccess, request.serviceAccess)
+        assertSame(prepared.resolvedServiceAccess, prepared.request.serviceAccess)
         assertNotSame(requestAccess, prepared.resolvedServiceAccess)
         assertEquals(requestAccess.endpoint, prepared.resolvedServiceAccess.endpoint)
         assertSame(requestAccess.authorization, prepared.resolvedServiceAccess.authorization)

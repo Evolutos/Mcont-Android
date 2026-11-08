@@ -8,6 +8,7 @@ import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.ServerStreamReader
 import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
@@ -25,9 +26,9 @@ import kotlin.time.Instant
  * when a reader was configured. The request target and task are not replaced
  * by [clientConfiguration]. [taskProtocolAdapter] is the adapter selected for
  * this call. [serviceAccessResolver] is the resolver that produced
- * [resolvedServiceAccess]. The request copy still carries its own access layer;
- * the merged access is not written onto it yet. This value does not prepare a
- * plan and does not send a model request.
+ * [resolvedServiceAccess]. That merged access is also [request]'s access layer.
+ * [executionPlan] is the plan returned by one [TaskProtocolAdapter.preparePlan]
+ * call. This value does not encode or send a model request.
  */
 class PreparedInteraction internal constructor(
     /** Normalized request for this call. */
@@ -52,8 +53,10 @@ class PreparedInteraction internal constructor(
     val taskProtocolAdapter: TaskProtocolAdapter,
     /** Resolver that produced [resolvedServiceAccess]. */
     val serviceAccessResolver: ServiceAccessResolver,
-    /** Access merged from the four layers. It is not yet written onto [request]. */
+    /** Access merged from the four layers and written onto [request]. */
     val resolvedServiceAccess: ServiceAccess,
+    /** Plan returned for this call. It has not been encoded or sent. */
+    val executionPlan: ProtocolExecutionPlan,
     /** Client defaults visible to later stages. */
     val clientConfiguration: ModelClientConfiguration,
     /** Options supplied for this call. */

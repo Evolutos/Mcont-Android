@@ -71,19 +71,21 @@ class ExecuteInteractionTest {
                 )
             }
         val fallback =
-            runBlocking {
-                execute(
-                    request,
-                    ready(InteractionOptions()),
-                    InteractionMode.of("extension.mode"),
-                    configuration,
-                )
+            assertFailsWith<ModelInteractionException> {
+                runBlocking {
+                    execute(
+                        request,
+                        ready(InteractionOptions()),
+                        InteractionMode.of("extension.mode"),
+                        configuration,
+                    )
+                }
             }
 
-        // The client target does not replace the request. An extension mode is kept for a later gate.
+        // The client target does not replace the request. The extension default reaches the mode gate.
         assertEquals(InteractionMode.serverStream, explicit.mode)
         assertSame(reader, explicit.serverStreamReader)
-        assertEquals(InteractionMode.of("extension.mode"), fallback.mode)
+        assertEquals(ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE, fallback.error.code)
         assertSame(request.target, explicit.request.target)
         assertSame(request.task, explicit.request.task)
         assertNotSame(request, explicit.request)
@@ -131,10 +133,12 @@ class ExecuteInteractionTest {
                 )
             }
 
-        // The merged access is stored beside the request. The request layer is not replaced.
-        assertSame(requestAccess, prepared.request.serviceAccess)
-        assertEquals(requestAccess.endpoint, prepared.resolvedServiceAccess.endpoint)
-        assertSame(TestAuthorization, prepared.resolvedServiceAccess.authorization)
+        // The caller's layer stays on the original request. The copy uses the merged access.
+        assertSame(request, prepared.sourceRequest)
+        assertSame(requestAccess, request.serviceAccess)
+        assertSame(prepared.resolvedServiceAccess, prepared.request.serviceAccess)
+        assertEquals(requestAccess.endpoint, prepared.request.serviceAccess?.endpoint)
+        assertNotSame(requestAccess, prepared.request.serviceAccess)
         assertEquals(CompatibilityPolicy.compatible, prepared.policy)
         assertNull(prepared.deadline)
         assertEquals(ResponseByteLimits.MAX_RESPONSE_BODY_BYTES, prepared.maxResponseBodyBytes)
@@ -319,13 +323,15 @@ class ExecuteInteractionTest {
                 )
             }
         val extension =
-            runBlocking {
-                execute(textRequest(), ready(InteractionOptions()), InteractionMode.of("extension.mode"))
+            assertFailsWith<ModelInteractionException> {
+                runBlocking {
+                    execute(textRequest(), ready(InteractionOptions()), InteractionMode.of("extension.mode"))
+                }
             }
 
-        // The snapshot may carry a reader only for a server stream, so these modes keep none.
+        // Unary keeps no reader. An extension mode fails the later mode gate, not the reader check.
         assertNull(unary.serverStreamReader)
-        assertNull(extension.serverStreamReader)
+        assertEquals(ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE, extension.error.code)
     }
 
     /**

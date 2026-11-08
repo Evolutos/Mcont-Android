@@ -15,9 +15,11 @@ import io.mconet.core.domain.ResponseByteLimits
 import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.ServerStreamReader
 import io.mconet.core.spi.ServiceAccessResolver
+import io.mconet.core.spi.TaskProtocolAdapter
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Clock
@@ -35,8 +37,13 @@ import kotlin.time.Clock
  * replaces the client resolver, and either one replaces [DefaultServiceAccessResolver].
  * The default merger is not run after an injected resolver. [integrationServiceAccess]
  * is the lowest of the four layers and is null when the caller omitted it. The
- * merged access is kept beside the request. This step does not write it onto
- * the request and does not read a credential.
+ * merged access is written onto a request copy. The caller's request is not
+ * modified, and no credential is read.
+ *
+ * [TaskProtocolAdapter.preparePlan] then runs once on that copy. A failure is
+ * thrown as returned. After a plan is produced, a mode other than
+ * [InteractionMode.unary] or [InteractionMode.serverStream] fails with
+ * [ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE].
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -45,7 +52,8 @@ import kotlin.time.Clock
  * sends a model request. A future deadline is kept for the later transport context.
  *
  * @throws ModelInteractionException when the request structure is invalid, the
- * deadline has expired, or resolved access has no endpoint or authorization.
+ * deadline has expired, resolved access is incomplete, planning fails, or the
+ * mode is outside unary and server stream.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(
@@ -101,8 +109,11 @@ suspend fun execute(
             clientConfiguration,
             integrationServiceAccess,
         )
+    // The copy carries the merged access. The caller's request object is left unchanged.
+    val plannedRequest = normalizedRequest.copy(serviceAccess = resolvedServiceAccess)
+    val executionPlan = prepareExecutionPlan(taskProtocolAdapter, plannedRequest, mode, policy)
     return PreparedInteraction(
-        request = normalizedRequest,
+        request = plannedRequest,
         sourceRequest = request,
         mode = mode,
         policy = policy,
@@ -114,8 +125,51 @@ suspend fun execute(
         taskProtocolAdapter = taskProtocolAdapter,
         serviceAccessResolver = serviceAccessResolver,
         resolvedServiceAccess = resolvedServiceAccess,
+        executionPlan = executionPlan,
         clientConfiguration = clientConfiguration,
         options = options,
+    )
+}
+
+/**
+ * Returns the plan from one [TaskProtocolAdapter.preparePlan] call.
+ *
+ * The adapter receives [request], [mode], and [policy] and is not called again.
+ * Its failure is thrown unchanged. A successful plan is kept only for
+ * [InteractionMode.unary] and [InteractionMode.serverStream].
+ *
+ * @throws ModelInteractionException when planning fails or [mode] is outside those two.
+ */
+private fun prepareExecutionPlan(
+    adapter: TaskProtocolAdapter,
+    request: ModelRequest,
+    mode: InteractionMode,
+    policy: CompatibilityPolicy,
+): ProtocolExecutionPlan {
+    // Planning sees the merged request. A failure stops before the mode gate.
+    val plan =
+        when (val prepared = adapter.preparePlan(request, mode, policy)) {
+            is ProcessingResult.Failure -> throw ModelInteractionException(prepared.error)
+            is ProcessingResult.Success -> prepared.value
+        }
+    if (mode != InteractionMode.unary && mode != InteractionMode.serverStream) {
+        throw ModelInteractionException(unsupportedInteractionMode())
+    }
+    return plan
+}
+
+/**
+ * Returns the failure for a mode this release does not execute.
+ *
+ * The message names the two supported modes and does not repeat the rejected id.
+ */
+private fun unsupportedInteractionMode(): ModelInteractionError {
+    // Validation is the stage that rejects the mode after a plan exists.
+    return ModelInteractionError(
+        code = ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE,
+        category = ErrorCategory.invalidRequest,
+        phase = InteractionPhase.validation,
+        message = "Text interaction supports unary and server_stream.",
     )
 }
 

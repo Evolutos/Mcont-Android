@@ -236,6 +236,33 @@ class KtorHttpTransportTest {
         assertEquals(listOf(1L, 1L, 1L), seen.drop(6))
         engine.close()
     }
+
+    @Test
+    fun closeLeavesASuppliedEngineOpen() {
+        val engine =
+            MockEngine {
+                respond("ok", HttpStatusCode.OK)
+            }
+        val transport = KtorHttpTransport(engine)
+        transport.close()
+        transport.close()
+        assertFailsWith<IllegalStateException> {
+            runBlocking {
+                transport.send(sampleRequest(kind = "ok"), TransportContext(deadline = null, maxResponseBodyBytes = 16))
+            }
+        }
+        val replacement = KtorHttpTransport(engine)
+        val response =
+            runBlocking {
+                replacement.send(
+                    sampleRequest(kind = "ok"),
+                    TransportContext(deadline = null, maxResponseBodyBytes = 16),
+                )
+            }
+        assertEquals(200, response.metadata.statusCode)
+        replacement.close()
+        engine.close()
+    }
 }
 
 private const val FRAME_BOUNDARY: Int = 8193

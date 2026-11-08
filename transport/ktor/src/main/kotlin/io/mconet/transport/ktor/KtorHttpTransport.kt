@@ -52,18 +52,27 @@ import kotlin.time.Instant
  * handler.
  *
  * @param engine engine that performs the call.
+ * @param manageEngine whether closing this transport also closes [engine].
  */
-class KtorHttpTransport(
+class KtorHttpTransport internal constructor(
     engine: HttpClientEngine,
+    manageEngine: Boolean,
 ) : Transport,
     StreamingByteTransport {
     /**
-     * Creates a transport on the CIO engine with the fixed timeouts.
+     * Creates a transport that uses [engine] and leaves it open on [close].
      */
-    constructor() : this(modelEngine())
+    constructor(engine: HttpClientEngine) : this(engine, manageEngine = false)
+
+    /**
+     * Creates a transport on the CIO engine with the fixed timeouts.
+     *
+     * [close] also closes that engine.
+     */
+    constructor() : this(modelEngine(), manageEngine = true)
 
     private val httpClient: HttpClient =
-        HttpClient(engine) {
+        HttpClient(if (manageEngine) engine else SharedEngine(engine)) {
             // Model calls must not follow a 3xx response.
             followRedirects = false
             install(HttpTimeout) {
@@ -72,6 +81,17 @@ class KtorHttpTransport(
                 socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
             }
         }
+
+    /**
+     * Closes the client created for this transport.
+     *
+     * A second call has no further effect. An engine supplied by the caller
+     * stays open. The engine created by the no-arg constructor is closed
+     * with this client.
+     */
+    fun close() {
+        httpClient.close()
+    }
 
     override val descriptor: ComponentDescriptor =
         ComponentDescriptor(
@@ -264,6 +284,19 @@ private fun headerFields(response: HttpResponse): List<HeaderField> {
         }
     }
     return fields
+}
+
+/**
+ * Engine view whose [close] does not close the caller's engine.
+ *
+ * The client still stops its own resources. A shared engine stays usable.
+ */
+private class SharedEngine(
+    private val delegate: HttpClientEngine,
+) : HttpClientEngine by delegate {
+    override fun close() {
+        // The caller closes the shared engine. This view only stops the client.
+    }
 }
 
 /** Largest body slice returned as one frame. */

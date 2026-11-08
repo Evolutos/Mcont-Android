@@ -95,7 +95,7 @@ private suspend fun streamServiceError(
 ): Nothing {
     // The success decoder is not used. Frames past the error ceiling are not decoded.
     val body = collectErrorBody(opened.body, prepared.maxStreamingErrorBodyBytes)
-    val decoded = prepared.errorPayloadDecoder.decode(body)
+    val decoded = withoutUnclassifiedFailure { prepared.errorPayloadDecoder.decode(body) }
     throw ModelInteractionException(
         prepared.taskProtocolAdapter.parseError(decoded, opened.metadata),
     )
@@ -138,12 +138,14 @@ private suspend fun readStreamSuccess(
     // The reader was required before the adapter. Its type id is passed through.
     val reader = prepared.serverStreamReader ?: throw ModelInteractionException(missingServerStreamReader())
     val payload =
-        reader.read(
-            opened.body,
-            prepared.maxResponseBodyBytes,
-            prepared.maxFrameBytes,
-        ) {
-            // Text pieces belong to the reader. The assembled output comes from parseResponse.
+        withoutUnclassifiedFailure {
+            reader.read(
+                opened.body,
+                prepared.maxResponseBodyBytes,
+                prepared.maxFrameBytes,
+            ) {
+                // Text pieces belong to the reader. The assembled output comes from parseResponse.
+            }
         }
     val parsed =
         when (val result = prepared.taskProtocolAdapter.parseResponse(payload, opened.metadata)) {

@@ -21,6 +21,7 @@ import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.ServerStreamReader
 import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
@@ -32,6 +33,13 @@ import kotlin.coroutines.coroutineContext
  * before that send, and parses with the selected adapter. A server stream
  * opens when the transport can, and otherwise sends once and reads that body
  * as one frame. Its success path does not use the success decoder.
+ *
+ * After a send is attempted, one `interaction.completed` or `interaction.failed`
+ * observation is published when [InteractionOptions.monitor] is present.
+ * [InteractionOptions.releaseResponse] then runs, including when decoding or
+ * parsing fails. [InteractionOptions.releaseContext] runs when the call ends,
+ * including when preparation fails. [CancellationException] is rethrown and
+ * does not become a failure observation. No global scope is started.
  *
  * @throws ModelInteractionException when preparation fails, the transport
  * cannot complete the call, the response cannot be decoded or parsed, or the
@@ -46,22 +54,56 @@ suspend fun execute(
     integrationServiceAccess: ServiceAccess? = null,
     componentSources: ExecutionComponentSources = ExecutionComponentSources(),
 ): ModelOutput {
-    // Preparation stops on its own failures. A cancelled caller does not send.
-    val prepared =
-        prepareInteraction(
-            request,
-            options,
-            defaultMode,
-            clientConfiguration,
-            integrationServiceAccess,
-            componentSources,
-        )
-    coroutineContext.ensureActive()
-    // A server stream has its own open path. Unary send must not receive it.
-    if (prepared.mode == InteractionMode.serverStream) {
-        return executeServerStream(prepared)
+    try {
+        // Preparation stops on its own failures. A cancelled caller does not send.
+        val prepared =
+            prepareInteraction(
+                request,
+                options,
+                defaultMode,
+                clientConfiguration,
+                integrationServiceAccess,
+                componentSources,
+            )
+        coroutineContext.ensureActive()
+        return finishInteraction(prepared, options.releaseResponse)
+    } finally {
+        // The call context is released after success, failure, and cancellation.
+        options.releaseContext?.invoke()
     }
-    return executeUnary(prepared)
+}
+
+/**
+ * Sends the prepared call, publishes one terminal observation, and releases the response.
+ *
+ * A server stream is not sent through the unary path. [CancellationException]
+ * is rethrown without a failure observation. [releaseResponse] runs after the
+ * observation, including when decoding fails.
+ */
+private suspend fun finishInteraction(
+    prepared: PreparedInteraction,
+    releaseResponse: (suspend () -> Unit)?,
+): ModelOutput {
+    try {
+        // The stream branch opens. Unary send is only for a unary call.
+        val output =
+            if (prepared.mode == InteractionMode.serverStream) {
+                executeServerStream(prepared)
+            } else {
+                executeUnary(prepared)
+            }
+        publishTerminal(prepared.options.monitor, completedEvent(output))
+        return output
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failed: ModelInteractionException) {
+        // The failure observation does not copy the exception text.
+        publishTerminal(prepared.options.monitor, failedEvent(failed))
+        throw failed
+    } finally {
+        // Decode and parse failures still reach this release. No global scope is used.
+        releaseResponse?.invoke()
+    }
 }
 
 /**

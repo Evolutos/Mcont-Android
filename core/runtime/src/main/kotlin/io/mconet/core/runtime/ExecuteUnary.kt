@@ -68,7 +68,7 @@ private suspend fun serviceError(
     response: TransportResponse,
 ): Nothing {
     // The success decoder is not used, and the content type does not choose another decoder.
-    val decoded = prepared.errorPayloadDecoder.decode(response.body)
+    val decoded = withoutUnclassifiedFailure { prepared.errorPayloadDecoder.decode(response.body) }
     throw ModelInteractionException(
         prepared.taskProtocolAdapter.parseError(decoded, response.metadata),
     )
@@ -90,7 +90,7 @@ private suspend fun readSuccess(
         throw ModelInteractionException(contentTypeMismatch())
     }
     // The decoder was selected before send. A mismatch above does not select a different one.
-    val decoded = prepared.successPayloadDecoder.decode(response.body)
+    val decoded = withoutUnclassifiedFailure { prepared.successPayloadDecoder.decode(response.body) }
     val parsed =
         when (val result = prepared.taskProtocolAdapter.parseResponse(decoded, response.metadata)) {
             is ProcessingResult.Failure -> throw ModelInteractionException(result.error)

@@ -9,4 +9,9 @@ dependencies {
     add("implementation", project(":authorization:standard"))
     add("implementation", project(":integration:openai:chat-completions"))
     add("implementation", project(":transport:ktor"))
+    add("testImplementation", libs.kotlin.test)
+}
+
+tasks.named<Test>("test") {
+    useJUnitPlatform()
 }

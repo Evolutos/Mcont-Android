@@ -29,6 +29,7 @@ import io.mconet.core.spi.ProtocolRequestPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.TransportResponseMetadata
+import io.mconet.testing.FakeAuthorizationHandler
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
@@ -57,6 +58,8 @@ class EncodeProtocolPayloadTest {
                             RuntimeComponents(
                                 taskProtocolAdapter = supportingAdapter(),
                                 payloadEncoder = encoder,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))),
                             ),
                     ),
                     InteractionMode.unary,

@@ -42,8 +42,8 @@ import kotlin.test.assertTrue
 /**
  * Checks the frozen execution snapshot and the default handler selector.
  *
- * The snapshot keeps the instances already selected. It does not call
- * [AuthorizationHandler.supports] or [AuthorizationHandlerResolver.resolve].
+ * The snapshot keeps the instances already selected. Handler selection runs
+ * after the snapshot is stored and does not call [AuthorizationHandler.apply].
  */
 class FreezeExecutionSnapshotTest {
     /**
@@ -53,11 +53,18 @@ class FreezeExecutionSnapshotTest {
     fun freezesTheSelectedComponents() {
         val adapter = supportingAdapter()
         val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
+        val handler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         val unary =
             runBlocking {
                 execute(
                     request(),
-                    InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = adapter)),
+                    InteractionOptions(
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = adapter,
+                                authorizationHandlers = listOf(handler),
+                            ),
+                    ),
                     InteractionMode.unary,
                     componentSources = suppliedComponents(),
                 )
@@ -71,6 +78,8 @@ class FreezeExecutionSnapshotTest {
                             RuntimeComponents(
                                 taskProtocolAdapter = supportingAdapter(),
                                 serverStreamReader = reader,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))),
                             ),
                     ),
                     InteractionMode.serverStream,
@@ -90,7 +99,8 @@ class FreezeExecutionSnapshotTest {
         assertNull(unarySnapshot.serverStreamReader)
         assertSame(reader, stream.executionComponents.serverStreamReader)
         assertIs<DefaultAuthorizationHandlerResolver>(unarySnapshot.authorizationHandlerResolver)
-        assertTrue(unarySnapshot.authorizationHandlers.isEmpty())
+        assertSame(handler, unarySnapshot.authorizationHandlers.single())
+        assertSame(handler, unary.authorizationHandler)
     }
 
     /**
@@ -129,6 +139,9 @@ class FreezeExecutionSnapshotTest {
         // An empty call list is explicit. The client handler and resolver are not kept.
         assertSame(callResolver, snapshot.authorizationHandlerResolver)
         assertTrue(snapshot.authorizationHandlers.isEmpty())
+        assertEquals(1, callResolver.resolveCalls)
+        assertEquals(0, clientResolver.resolveCalls)
+        assertSame(callResolver.handler, prepared.authorizationHandler)
     }
 
     /**
@@ -150,9 +163,10 @@ class FreezeExecutionSnapshotTest {
                 )
             }
 
-        // The candidate is stored. Support is not evaluated until a later authorization step.
+        // The candidate is stored on the snapshot. Selection after the snapshot asks supports once and does not apply.
         assertSame(handler, prepared.executionComponents.authorizationHandlers.single())
-        assertEquals(0, handler.supportsCalls)
+        assertSame(handler, prepared.authorizationHandler)
+        assertEquals(1, handler.supportsCalls)
     }
 
     /**
@@ -253,8 +267,14 @@ private class KindAuthorization(
  * Resolver that records nothing and is never asked to resolve during freezing.
  */
 private class FixedHandlerResolver : AuthorizationHandlerResolver {
+    /** Times [resolve] was called. */
+    var resolveCalls: Int = 0
+
+    /** Handler returned after the snapshot has been stored. */
+    val handler: AuthorizationHandler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.fixed"))
+
     /**
-     * Identity of this unused resolver.
+     * Identity of this resolver.
      */
     override val descriptor: ComponentDescriptor =
         ComponentDescriptor(
@@ -265,14 +285,15 @@ private class FixedHandlerResolver : AuthorizationHandlerResolver {
         )
 
     /**
-     * Fails if freezing asks this resolver to choose a handler.
+     * Records the call and returns [handler] without reading the candidate list.
      */
     override fun resolve(
         authorization: Authorization,
         handlers: List<AuthorizationHandler>,
     ): AuthorizationHandler {
-        // The snapshot stores the resolver. It does not choose a handler yet.
-        throw IllegalStateException("The snapshot must not resolve a handler.")
+        // A call here is the selection step. It is not the snapshot being frozen.
+        resolveCalls += 1
+        return handler
     }
 }
 
@@ -298,7 +319,7 @@ private class CountingHandler : AuthorizationHandler {
      * Records the check and accepts the description.
      */
     override fun supports(authorization: Authorization): Boolean {
-        // A call here means the snapshot evaluated handlers too early.
+        // Selection after the snapshot asks once. Apply is a later step.
         supportsCalls += 1
         return true
     }

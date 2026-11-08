@@ -7,6 +7,7 @@ import io.mconet.core.domain.ImmutableBytes
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ServiceAccess
+import io.mconet.core.spi.AuthorizationHandler
 import io.mconet.core.spi.ErasedRuntimeValue
 import io.mconet.core.spi.InteractionExecutionComponents
 import io.mconet.core.spi.InteractionOptions
@@ -41,7 +42,8 @@ import kotlin.time.Instant
  * encoded by [payloadEncoder]. The plan itself is not encoded.
  * [transportRequest] uses [executionPlan] for the method, path, and media type,
  * and the merged access for the endpoint, remaining headers, and query.
- * [payloadEncoder],
+ * [authorizationHandler] is the one handler selected for the merged access.
+ * It has not been applied. [payloadEncoder],
  * [successPayloadDecoder], [errorPayloadDecoder], and
  * [transport] are the four selected instances. [executionComponents] is the
  * frozen snapshot of those choices, the handler resolver, and the handler
@@ -80,6 +82,8 @@ class PreparedInteraction internal constructor(
     val encodedPayload: ImmutableBytes,
     /** Encoded request. It has not been authorized or sent. */
     val transportRequest: TransportRequest,
+    /** Handler selected for the merged authorization. It has not been applied. */
+    val authorizationHandler: AuthorizationHandler,
     /** Encoder selected for the request payload. */
     val payloadEncoder: PayloadEncoder,
     /** Decoder selected for a success payload. */

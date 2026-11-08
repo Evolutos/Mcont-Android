@@ -48,6 +48,12 @@ internal suspend fun assemblePreparedInteraction(
         )
     // The observation cannot see the body, query values, or an authorization header.
     publishPreAuthorization(transportRequest, options.monitor)
+    // Selection happens after the snapshot and before apply or send.
+    val authorizationHandler =
+        selectAuthorizationHandler(
+            executionComponents,
+            resolved.resolvedServiceAccess.authorization,
+        )
     return PreparedInteraction(
         request = materializedRequest,
         sourceRequest = sourceRequest,
@@ -65,6 +71,7 @@ internal suspend fun assemblePreparedInteraction(
         protocolPayload = protocolPayload,
         encodedPayload = encodedPayload,
         transportRequest = transportRequest,
+        authorizationHandler = authorizationHandler,
         payloadEncoder = selected.payloadEncoder,
         successPayloadDecoder = selected.successPayloadDecoder,
         errorPayloadDecoder = selected.errorPayloadDecoder,

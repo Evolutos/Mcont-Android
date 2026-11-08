@@ -28,6 +28,7 @@ import io.mconet.core.spi.ProtocolRequestPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.TransportResponseMetadata
+import io.mconet.testing.FakeAuthorizationHandler
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,7 +50,12 @@ class AssembleTransportRequestTest {
                 execute(
                     request(),
                     InteractionOptions(
-                        components = RuntimeComponents(taskProtocolAdapter = ReplacingAdapter(validated, replacement)),
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = ReplacingAdapter(validated, replacement),
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))),
+                            ),
                     ),
                     InteractionMode.unary,
                     componentSources = suppliedComponents(),

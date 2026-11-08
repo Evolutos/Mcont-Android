@@ -24,6 +24,7 @@ import io.mconet.core.spi.ParsedTaskResponse
 import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.Transport
+import io.mconet.testing.FakeAuthorizationHandler
 import io.mconet.testing.FakePayloadDecoder
 import io.mconet.testing.FakePayloadEncoder
 import io.mconet.testing.FakeServerStreamReader
@@ -183,6 +184,8 @@ class SelectExecutionComponentsTest {
                                 taskProtocolAdapter = supportingAdapter(),
                                 payloadEncoder = encoder,
                                 serverStreamReader = reader,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.selection"))),
                             ),
                     ),
                     InteractionMode.serverStream,

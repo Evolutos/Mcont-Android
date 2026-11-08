@@ -29,6 +29,7 @@ import io.mconet.core.spi.ProtocolRequestPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.TransportResponseMetadata
+import io.mconet.testing.FakeAuthorizationHandler
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +66,14 @@ class BuildProtocolRequestTest {
             runBlocking {
                 execute(
                     request(imageId),
-                    InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = adapter)),
+                    InteractionOptions(
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = adapter,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))),
+                            ),
+                    ),
                     InteractionMode.unary,
                     componentSources = suppliedComponents(),
                 )

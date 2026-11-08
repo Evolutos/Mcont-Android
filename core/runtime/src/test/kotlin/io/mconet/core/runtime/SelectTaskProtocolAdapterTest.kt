@@ -30,6 +30,7 @@ import io.mconet.core.spi.ProtocolRequestPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.TransportResponseMetadata
+import io.mconet.testing.FakeAuthorizationHandler
 import io.mconet.testing.FakeServerStreamReader
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -65,6 +66,8 @@ class SelectTaskProtocolAdapterTest {
                                 modelIntegrationResolver = resolver,
                                 serverStreamReader =
                                     FakeServerStreamReader(OpenIdentifier.of("protocol.reader")),
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.test"))),
                             ),
                     ),
                     InteractionMode.unary,
@@ -127,7 +130,14 @@ class SelectTaskProtocolAdapterTest {
             runBlocking {
                 execute(
                     request,
-                    InteractionOptions(components = RuntimeComponents(modelIntegrationResolver = resolver)),
+                    InteractionOptions(
+                        components =
+                            RuntimeComponents(
+                                modelIntegrationResolver = resolver,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.test"))),
+                            ),
+                    ),
                     InteractionMode.unary,
                     componentSources = suppliedComponents(),
                 )
@@ -198,7 +208,14 @@ class SelectTaskProtocolAdapterTest {
             runBlocking {
                 execute(
                     request(),
-                    InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = callAdapter)),
+                    InteractionOptions(
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = callAdapter,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.test"))),
+                            ),
+                    ),
                     InteractionMode.unary,
                     ModelClientConfiguration(
                         components = RuntimeComponents(taskProtocolAdapter = clientAdapter),

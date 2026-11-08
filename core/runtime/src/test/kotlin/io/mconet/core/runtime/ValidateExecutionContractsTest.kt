@@ -22,6 +22,7 @@ import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ParsedTaskResponse
 import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.RuntimeComponents
+import io.mconet.testing.FakeAuthorizationHandler
 import io.mconet.testing.FakePayloadEncoder
 import io.mconet.testing.FakeTaskProtocolAdapter
 import kotlinx.coroutines.runBlocking
@@ -48,7 +49,14 @@ class ValidateExecutionContractsTest {
             runBlocking {
                 execute(
                     request(),
-                    InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = adapter(emptySet()))),
+                    InteractionOptions(
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = adapter(emptySet()),
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.contract"))),
+                            ),
+                    ),
                     InteractionMode.unary,
                     componentSources = suppliedComponents(),
                 )
@@ -177,6 +185,8 @@ class ValidateExecutionContractsTest {
                             RuntimeComponents(
                                 taskProtocolAdapter = adapter(setOf(capability)),
                                 payloadEncoder = encoder,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.contract"))),
                             ),
                     ),
                     InteractionMode.unary,

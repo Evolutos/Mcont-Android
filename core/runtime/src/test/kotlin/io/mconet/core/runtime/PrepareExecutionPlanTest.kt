@@ -29,6 +29,7 @@ import io.mconet.core.spi.ProtocolRequestPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.TransportResponseMetadata
+import io.mconet.testing.FakeAuthorizationHandler
 import io.mconet.testing.FakeServerStreamReader
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -66,7 +67,12 @@ class PrepareExecutionPlanTest {
                     request,
                     InteractionOptions(
                         policy = CompatibilityPolicy.strict,
-                        components = RuntimeComponents(taskProtocolAdapter = adapter),
+                        components =
+                            RuntimeComponents(
+                                taskProtocolAdapter = adapter,
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.plan"))),
+                            ),
                     ),
                     InteractionMode.unary,
                     ModelClientConfiguration(defaultServiceAccess = ServiceAccess(apiVersion = "client")),
@@ -108,6 +114,8 @@ class PrepareExecutionPlanTest {
                             RuntimeComponents(
                                 taskProtocolAdapter = adapter,
                                 serverStreamReader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader")),
+                                authorizationHandlers =
+                                    listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.plan"))),
                             ),
                     ),
                     InteractionMode.unary,
@@ -143,7 +151,12 @@ class PrepareExecutionPlanTest {
                         textRequest(completeAccess()),
                         InteractionOptions(
                             mode = InteractionMode.of("extension.secret"),
-                            components = RuntimeComponents(taskProtocolAdapter = adapter),
+                            components =
+                                RuntimeComponents(
+                                    taskProtocolAdapter = adapter,
+                                    authorizationHandlers =
+                                        listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.plan"))),
+                                ),
                         ),
                         InteractionMode.unary,
                     )
@@ -167,7 +180,14 @@ class PrepareExecutionPlanTest {
                 runBlocking {
                     execute(
                         textRequest(completeAccess()),
-                        InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = adapter)),
+                        InteractionOptions(
+                            components =
+                                RuntimeComponents(
+                                    taskProtocolAdapter = adapter,
+                                    authorizationHandlers =
+                                        listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.plan"))),
+                                ),
+                        ),
                         InteractionMode.of("extension.secret"),
                     )
                 }

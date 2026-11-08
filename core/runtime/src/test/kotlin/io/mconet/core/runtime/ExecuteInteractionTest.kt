@@ -24,6 +24,7 @@ import io.mconet.core.spi.ModelClientConfiguration
 import io.mconet.core.spi.ParsedTaskResponse
 import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.RuntimeComponents
+import io.mconet.testing.FakeAuthorizationHandler
 import io.mconet.testing.FakeServerStreamReader
 import io.mconet.testing.FakeTaskProtocolAdapter
 import kotlinx.coroutines.job
@@ -354,14 +355,20 @@ class ExecuteInteractionTest {
     private fun ready(options: InteractionOptions): InteractionOptions {
         // Reader and other slots stay. Only a missing adapter is filled, so a later test can replace it.
         val components = options.components
-        if (components.taskProtocolAdapter != null || components.modelIntegrationResolver != null) {
+        val handlers =
+            components.authorizationHandlers
+                ?: listOf(FakeAuthorizationHandler(OpenIdentifier.of("authorization.test")))
+        if (
+            (components.taskProtocolAdapter != null || components.modelIntegrationResolver != null) &&
+            components.authorizationHandlers != null
+        ) {
             return options
         }
         return options.copy(
             components =
                 RuntimeComponents(
                     modelIntegrationResolver = components.modelIntegrationResolver,
-                    taskProtocolAdapter = supportingAdapter(),
+                    taskProtocolAdapter = components.taskProtocolAdapter ?: supportingAdapter(),
                     serviceAccessResolver = components.serviceAccessResolver,
                     payloadEncoder = components.payloadEncoder,
                     successPayloadDecoder = components.successPayloadDecoder,
@@ -369,7 +376,7 @@ class ExecuteInteractionTest {
                     transport = components.transport,
                     serverStreamReader = components.serverStreamReader,
                     authorizationHandlerResolver = components.authorizationHandlerResolver,
-                    authorizationHandlers = components.authorizationHandlers,
+                    authorizationHandlers = handlers,
                 ),
         )
     }

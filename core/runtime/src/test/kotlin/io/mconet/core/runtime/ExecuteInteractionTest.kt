@@ -4,7 +4,9 @@ package io.mconet.core.runtime
 
 import io.mconet.core.domain.CompatibilityPolicy
 import io.mconet.core.domain.ConversationTask
+import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.InteractionMode
+import io.mconet.core.domain.InteractionPhase
 import io.mconet.core.domain.ModelInteractionErrorCodes
 import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.ModelRequest
@@ -17,6 +19,8 @@ import io.mconet.core.domain.TextMessage
 import io.mconet.core.domain.UriValue
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.RuntimeComponents
+import io.mconet.testing.FakeServerStreamReader
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.cancellation.CancellationException
@@ -46,11 +50,15 @@ class ExecuteInteractionTest {
                 modelName = "client-model",
             )
         val configuration = ModelClientConfiguration(defaultTarget = clientTarget)
+        val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
         val explicit =
             runBlocking {
                 execute(
                     request,
-                    InteractionOptions(mode = InteractionMode.serverStream),
+                    InteractionOptions(
+                        mode = InteractionMode.serverStream,
+                        components = RuntimeComponents(serverStreamReader = reader),
+                    ),
                     InteractionMode.unary,
                     configuration,
                 )
@@ -62,6 +70,7 @@ class ExecuteInteractionTest {
 
         // The client target does not replace the request. An extension mode is kept for a later gate.
         assertEquals(InteractionMode.serverStream, explicit.mode)
+        assertSame(reader, explicit.serverStreamReader)
         assertEquals(InteractionMode.of("extension.mode"), fallback.mode)
         assertSame(request.target, explicit.request.target)
         assertSame(request.task, explicit.request.task)
@@ -202,6 +211,101 @@ class ExecuteInteractionTest {
 
         // The entry uses the normalization failure. No component is selected.
         assertEquals(ModelInteractionErrorCodes.ARTIFACT_REFERENCE_NOT_FOUND, thrown.error.code)
+    }
+
+    /**
+     * Fails a server stream that has no reader before any adapter is selected.
+     */
+    @Test
+    fun failsForAMissingReaderBeforeAdapterSelection() {
+        val thrown =
+            assertFailsWith<ModelInteractionException> {
+                runBlocking {
+                    execute(
+                        textRequest(),
+                        InteractionOptions(mode = InteractionMode.serverStream),
+                        InteractionMode.unary,
+                    )
+                }
+            }
+
+        // The code is the reader failure. This path has no adapter to ask.
+        assertEquals(ModelInteractionErrorCodes.MISSING_SERVER_STREAM_READER, thrown.error.code)
+        assertEquals(ErrorCategory.invalidComponentConfiguration, thrown.error.category)
+        assertEquals(InteractionPhase.resolution, thrown.error.phase)
+        assertEquals("Text streaming requires a server stream reader.", thrown.error.message)
+    }
+
+    /**
+     * Uses the call reader when both the call and the client supply one.
+     */
+    @Test
+    fun usesTheCallReaderAheadOfTheClientReader() {
+        val callReader = FakeServerStreamReader(OpenIdentifier.of("protocol.call"))
+        val clientReader = FakeServerStreamReader(OpenIdentifier.of("protocol.client"))
+        val prepared =
+            runBlocking {
+                execute(
+                    textRequest(),
+                    InteractionOptions(
+                        mode = InteractionMode.serverStream,
+                        components = RuntimeComponents(serverStreamReader = callReader),
+                    ),
+                    InteractionMode.unary,
+                    ModelClientConfiguration(
+                        components = RuntimeComponents(serverStreamReader = clientReader),
+                    ),
+                )
+            }
+
+        // The call-level instance replaces the client instance. The client reader is not kept.
+        assertSame(callReader, prepared.serverStreamReader)
+    }
+
+    /**
+     * Uses the client reader when the call does not supply one.
+     */
+    @Test
+    fun usesTheClientReaderWhenTheCallOmitsOne() {
+        val clientReader = FakeServerStreamReader(OpenIdentifier.of("protocol.client"))
+        val prepared =
+            runBlocking {
+                execute(
+                    textRequest(),
+                    InteractionOptions(mode = InteractionMode.serverStream),
+                    InteractionMode.unary,
+                    ModelClientConfiguration(
+                        components = RuntimeComponents(serverStreamReader = clientReader),
+                    ),
+                )
+            }
+
+        // A null call slot means the client reader is the one that was supplied.
+        assertSame(clientReader, prepared.serverStreamReader)
+    }
+
+    /**
+     * Drops a configured reader unless the resolved mode is a server stream.
+     */
+    @Test
+    fun doesNotRequireAReaderForUnaryOrAnExtensionMode() {
+        val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
+        val unary =
+            runBlocking {
+                execute(
+                    textRequest(),
+                    InteractionOptions(components = RuntimeComponents(serverStreamReader = reader)),
+                    InteractionMode.unary,
+                )
+            }
+        val extension =
+            runBlocking {
+                execute(textRequest(), InteractionOptions(), InteractionMode.of("extension.mode"))
+            }
+
+        // The snapshot may carry a reader only for a server stream, so these modes keep none.
+        assertNull(unary.serverStreamReader)
+        assertNull(extension.serverStreamReader)
     }
 
     /**

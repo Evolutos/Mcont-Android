@@ -7,12 +7,15 @@ import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.InteractionPhase
 import io.mconet.core.domain.ModelInteractionError
+import io.mconet.core.domain.ModelInteractionErrorCodes
 import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ProcessingResult
 import io.mconet.core.domain.ResponseByteLimits
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.RuntimeComponents
+import io.mconet.core.spi.ServerStreamReader
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Clock
@@ -27,8 +30,10 @@ import kotlin.time.Clock
  * on the request and are not replaced from [clientConfiguration].
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
- * A deadline that is already due stops with a timeout error. Neither path sends
- * a model request. A future deadline is kept for the later transport context.
+ * A deadline that is already due stops with a timeout error. A server stream
+ * with no reader then stops with [ModelInteractionErrorCodes.MISSING_SERVER_STREAM_READER]
+ * before an adapter can be asked whether it supports the call. Neither path
+ * sends a model request. A future deadline is kept for the later transport context.
  *
  * @throws ModelInteractionException when the request structure is invalid or the deadline has expired.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
@@ -60,6 +65,13 @@ suspend fun execute(
     if (deadline != null && deadline <= Clock.System.now()) {
         throw ModelInteractionException(expiredDeadline())
     }
+    // The reader is resolved before any adapter supports call. Other modes do not keep one.
+    val serverStreamReader =
+        resolveServerStreamReader(
+            mode,
+            options.components,
+            clientConfiguration.components,
+        )
     return PreparedInteraction(
         request = normalizedRequest,
         sourceRequest = request,
@@ -69,8 +81,48 @@ suspend fun execute(
         maxStreamingErrorBodyBytes = maxStreamingErrorBodyBytes,
         maxFrameBytes = maxFrameBytes,
         deadline = deadline,
+        serverStreamReader = serverStreamReader,
         clientConfiguration = clientConfiguration,
         options = options,
+    )
+}
+
+/**
+ * Returns the reader for a server stream, or `null` for every other mode.
+ *
+ * Options replace the client reader. A server stream with neither reader fails
+ * before adapter selection. A reader configured for another mode is not kept,
+ * because the execution snapshot allows a reader only for a server stream.
+ *
+ * @throws ModelInteractionException when a server stream has no reader.
+ */
+private fun resolveServerStreamReader(
+    mode: InteractionMode,
+    options: RuntimeComponents,
+    client: RuntimeComponents,
+): ServerStreamReader? {
+    // Unary and extension modes are not server streams, so they do not fail here.
+    if (mode != InteractionMode.serverStream) {
+        return null
+    }
+    // The call-level reader replaces the client reader. There is no third source.
+    return options.serverStreamReader ?: client.serverStreamReader ?: throw ModelInteractionException(
+        missingServerStreamReader(),
+    )
+}
+
+/**
+ * Returns the failure for a server stream that has no reader.
+ *
+ * The message does not name a component instance. No adapter has been called.
+ */
+private fun missingServerStreamReader(): ModelInteractionError {
+    // Resolution is the stage that notices the missing reader, before planning.
+    return ModelInteractionError(
+        code = ModelInteractionErrorCodes.MISSING_SERVER_STREAM_READER,
+        category = ErrorCategory.invalidComponentConfiguration,
+        phase = InteractionPhase.resolution,
+        message = "Text streaming requires a server stream reader.",
     )
 }
 

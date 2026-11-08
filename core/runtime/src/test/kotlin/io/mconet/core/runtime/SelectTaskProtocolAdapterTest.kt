@@ -68,6 +68,7 @@ class SelectTaskProtocolAdapterTest {
                             ),
                     ),
                     InteractionMode.unary,
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -128,6 +129,7 @@ class SelectTaskProtocolAdapterTest {
                     request,
                     InteractionOptions(components = RuntimeComponents(modelIntegrationResolver = resolver)),
                     InteractionMode.unary,
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -201,6 +203,7 @@ class SelectTaskProtocolAdapterTest {
                     ModelClientConfiguration(
                         components = RuntimeComponents(taskProtocolAdapter = clientAdapter),
                     ),
+                    componentSources = suppliedComponents(),
                 )
             }
 

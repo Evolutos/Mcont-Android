@@ -8,14 +8,17 @@ import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.PayloadDecoder
+import io.mconet.core.spi.PayloadEncoder
 import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.ServerStreamReader
 import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
+import io.mconet.core.spi.Transport
 import kotlin.time.Instant
 
 /**
- * Settings resolved for one call before an adapter or transport is selected.
+ * Settings resolved for one call before a payload is encoded.
  *
  * [request] is the normalized copy. [sourceRequest] is the instance the caller
  * passed in. [mode] comes from [InteractionOptions.mode] when that value is
@@ -28,7 +31,9 @@ import kotlin.time.Instant
  * this call. [serviceAccessResolver] is the resolver that produced
  * [resolvedServiceAccess]. That merged access is also [request]'s access layer.
  * [executionPlan] is the plan returned by one [TaskProtocolAdapter.preparePlan]
- * call. This value does not encode or send a model request.
+ * call. [payloadEncoder], [successPayloadDecoder], [errorPayloadDecoder], and
+ * [transport] are the four selected instances. This value does not encode or
+ * send a model request.
  */
 class PreparedInteraction internal constructor(
     /** Normalized request for this call. */
@@ -57,6 +62,14 @@ class PreparedInteraction internal constructor(
     val resolvedServiceAccess: ServiceAccess,
     /** Plan returned for this call. It has not been encoded or sent. */
     val executionPlan: ProtocolExecutionPlan,
+    /** Encoder selected for the request payload. */
+    val payloadEncoder: PayloadEncoder,
+    /** Decoder selected for a success payload. */
+    val successPayloadDecoder: PayloadDecoder,
+    /** Decoder selected for an error payload. */
+    val errorPayloadDecoder: PayloadDecoder,
+    /** Transport selected for the call. */
+    val transport: Transport,
     /** Client defaults visible to later stages. */
     val clientConfiguration: ModelClientConfiguration,
     /** Options supplied for this call. */

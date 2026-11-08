@@ -301,6 +301,7 @@ class DefaultServiceAccessResolverTest {
                     InteractionMode.unary,
                     ModelClientConfiguration(defaultServiceAccess = ServiceAccess(apiVersion = "client")),
                     ServiceAccess(tenantId = "integration-tenant"),
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -352,6 +353,7 @@ class DefaultServiceAccessResolverTest {
                         components = RuntimeComponents(serviceAccessResolver = clientResolver),
                     ),
                     integrationAccess,
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -385,6 +387,7 @@ class DefaultServiceAccessResolverTest {
                     InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = supportingAdapter())),
                     InteractionMode.unary,
                     ModelClientConfiguration(components = RuntimeComponents(serviceAccessResolver = clientResolver)),
+                    componentSources = suppliedComponents(),
                 )
             }
 

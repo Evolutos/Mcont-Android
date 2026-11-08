@@ -70,6 +70,7 @@ class PrepareExecutionPlanTest {
                     ),
                     InteractionMode.unary,
                     ModelClientConfiguration(defaultServiceAccess = ServiceAccess(apiVersion = "client")),
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -109,6 +110,7 @@ class PrepareExecutionPlanTest {
                             ),
                     ),
                     InteractionMode.unary,
+                    componentSources = suppliedComponents(),
                 )
             }
 

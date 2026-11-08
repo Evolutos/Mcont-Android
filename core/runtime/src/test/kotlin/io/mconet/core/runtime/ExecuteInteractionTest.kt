@@ -68,6 +68,7 @@ class ExecuteInteractionTest {
                     ),
                     InteractionMode.unary,
                     configuration,
+                    componentSources = suppliedComponents(),
                 )
             }
         val fallback =
@@ -102,7 +103,15 @@ class ExecuteInteractionTest {
                 policy = CompatibilityPolicy.strict,
                 maxResponseBodyBytes = 32L,
             )
-        val prepared = runBlocking { execute(textRequest(), ready(options), InteractionMode.unary) }
+        val prepared =
+            runBlocking {
+                execute(
+                    textRequest(),
+                    ready(options),
+                    InteractionMode.unary,
+                    componentSources = suppliedComponents(),
+                )
+            }
 
         // One supplied ceiling does not change the other two SDK defaults.
         assertEquals(CompatibilityPolicy.strict, prepared.policy)
@@ -130,6 +139,7 @@ class ExecuteInteractionTest {
                     ready(InteractionOptions()),
                     InteractionMode.unary,
                     ModelClientConfiguration(defaultServiceAccess = clientAccess),
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -196,6 +206,7 @@ class ExecuteInteractionTest {
                     textRequest(),
                     ready(InteractionOptions(deadline = Instant.DISTANT_FUTURE)),
                     InteractionMode.unary,
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -279,6 +290,7 @@ class ExecuteInteractionTest {
                     ModelClientConfiguration(
                         components = RuntimeComponents(serverStreamReader = clientReader),
                     ),
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -301,6 +313,7 @@ class ExecuteInteractionTest {
                     ModelClientConfiguration(
                         components = RuntimeComponents(serverStreamReader = clientReader),
                     ),
+                    componentSources = suppliedComponents(),
                 )
             }
 
@@ -320,6 +333,7 @@ class ExecuteInteractionTest {
                     textRequest(),
                     ready(InteractionOptions(components = RuntimeComponents(serverStreamReader = reader))),
                     InteractionMode.unary,
+                    componentSources = suppliedComponents(),
                 )
             }
         val extension =

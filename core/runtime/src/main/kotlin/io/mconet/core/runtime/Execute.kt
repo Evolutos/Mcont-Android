@@ -22,7 +22,6 @@ import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
-import kotlin.time.Clock
 
 /**
  * Resolves steps 1 through 7 of one interaction and does not send it.
@@ -43,7 +42,10 @@ import kotlin.time.Clock
  * [TaskProtocolAdapter.preparePlan] then runs once on that copy. A failure is
  * thrown as returned. After a plan is produced, a mode other than
  * [InteractionMode.unary] or [InteractionMode.serverStream] fails with
- * [ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE].
+ * [ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE]. The encoder, both
+ * decoders, and the transport are then selected. [componentSources] supplies
+ * the integration tier and the SDK defaults. An explicit interaction or client
+ * instance is kept even when a lower tier also has one.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -53,7 +55,8 @@ import kotlin.time.Clock
  *
  * @throws ModelInteractionException when the request structure is invalid, the
  * deadline has expired, resolved access is incomplete, planning fails, or the
- * mode is outside unary and server stream.
+ * mode is outside unary and server stream, or one of the four roles cannot
+ * be filled by a single component.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(
@@ -62,6 +65,7 @@ suspend fun execute(
     defaultMode: InteractionMode,
     clientConfiguration: ModelClientConfiguration = ModelClientConfiguration(),
     integrationServiceAccess: ServiceAccess? = null,
+    componentSources: ExecutionComponentSources = ExecutionComponentSources(),
 ): PreparedInteraction {
     // An already cancelled caller stops before validation or any later send.
     coroutineContext.ensureActive()
@@ -74,20 +78,11 @@ suspend fun execute(
     coroutineContext.ensureActive()
 
     // Mode, policy, and ceilings are call settings. They do not rewrite the target or task.
-    val mode = options.mode ?: defaultMode
-    val policy = options.policy ?: CompatibilityPolicy.compatible
-    val maxResponseBodyBytes = options.maxResponseBodyBytes ?: ResponseByteLimits.MAX_RESPONSE_BODY_BYTES
-    val maxStreamingErrorBodyBytes =
-        options.maxStreamingErrorBodyBytes ?: ResponseByteLimits.MAX_STREAMING_ERROR_BODY_BYTES
-    val maxFrameBytes = options.maxFrameBytes ?: ResponseByteLimits.MAX_FRAME_BYTES
-    val deadline = options.deadline
-    if (deadline != null && deadline <= Clock.System.now()) {
-        throw ModelInteractionException(expiredDeadline())
-    }
+    val settings = resolveCallSettings(options, defaultMode)
     // The reader is resolved before any adapter supports call. Other modes do not keep one.
     val serverStreamReader =
         resolveServerStreamReader(
-            mode,
+            settings.mode,
             options.components,
             clientConfiguration.components,
         )
@@ -95,7 +90,7 @@ suspend fun execute(
     val taskProtocolAdapter =
         selectTaskProtocolAdapter(
             normalizedRequest,
-            mode,
+            settings.mode,
             options.components,
             clientConfiguration.components,
         )
@@ -111,21 +106,27 @@ suspend fun execute(
         )
     // The copy carries the merged access. The caller's request object is left unchanged.
     val plannedRequest = normalizedRequest.copy(serviceAccess = resolvedServiceAccess)
-    val executionPlan = prepareExecutionPlan(taskProtocolAdapter, plannedRequest, mode, policy)
+    val executionPlan = prepareExecutionPlan(taskProtocolAdapter, plannedRequest, settings.mode, settings.policy)
+    // The mode gate has passed. Only the four single-value roles use this precedence.
+    val selected = selectExecutionComponents(options.components, clientConfiguration.components, componentSources)
     return PreparedInteraction(
         request = plannedRequest,
         sourceRequest = request,
-        mode = mode,
-        policy = policy,
-        maxResponseBodyBytes = maxResponseBodyBytes,
-        maxStreamingErrorBodyBytes = maxStreamingErrorBodyBytes,
-        maxFrameBytes = maxFrameBytes,
-        deadline = deadline,
+        mode = settings.mode,
+        policy = settings.policy,
+        maxResponseBodyBytes = settings.maxResponseBodyBytes,
+        maxStreamingErrorBodyBytes = settings.maxStreamingErrorBodyBytes,
+        maxFrameBytes = settings.maxFrameBytes,
+        deadline = settings.deadline,
         serverStreamReader = serverStreamReader,
         taskProtocolAdapter = taskProtocolAdapter,
         serviceAccessResolver = serviceAccessResolver,
         resolvedServiceAccess = resolvedServiceAccess,
         executionPlan = executionPlan,
+        payloadEncoder = selected.payloadEncoder,
+        successPayloadDecoder = selected.successPayloadDecoder,
+        errorPayloadDecoder = selected.errorPayloadDecoder,
+        transport = selected.transport,
         clientConfiguration = clientConfiguration,
         options = options,
     )
@@ -255,26 +256,3 @@ private fun missingServerStreamReader(): ModelInteractionError {
         message = "Text streaming requires a server stream reader.",
     )
 }
-
-/**
- * Returns the timeout recorded when a deadline is already due.
- *
- * The message does not include the deadline instant.
- */
-private fun expiredDeadline(): ModelInteractionError {
-    // The code distinguishes a deadline from caller cancellation. No model request was sent.
-    return ModelInteractionError(
-        code = DEADLINE_EXCEEDED,
-        category = ErrorCategory.timeout,
-        phase = InteractionPhase.transport,
-        message = "The interaction deadline has expired.",
-    )
-}
-
-/**
- * Stable code for a deadline that is already due.
- *
- * This is the same code the transport uses when a deadline aborts a call. It is
- * not caller cancellation.
- */
-private const val DEADLINE_EXCEEDED: String = "timeout"

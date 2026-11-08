@@ -1,0 +1,44 @@
+// Copyright © 2026 Mcont.
+
+package io.mconet.core.runtime
+
+import io.mconet.core.domain.CompatibilityPolicy
+import io.mconet.core.domain.InteractionMode
+import io.mconet.core.domain.ModelRequest
+import io.mconet.core.spi.InteractionOptions
+import io.mconet.core.spi.ModelClientConfiguration
+import kotlin.time.Instant
+
+/**
+ * Settings resolved for one call before an adapter or transport is selected.
+ *
+ * [request] is the normalized copy. [sourceRequest] is the instance the caller
+ * passed in. [mode] comes from [InteractionOptions.mode] when that value is
+ * present, and otherwise from the mode supplied to [execute]. [policy] and the
+ * three byte ceilings use the same rule against the SDK defaults. [deadline]
+ * is absent when the caller did not supply one. The request target and task
+ * are not replaced by [clientConfiguration]. This value does not select a
+ * component and does not send a model request.
+ */
+class PreparedInteraction internal constructor(
+    /** Normalized request for this call. */
+    val request: ModelRequest,
+    /** Request instance supplied by the caller. */
+    val sourceRequest: ModelRequest,
+    /** Mode later stages must use. */
+    val mode: InteractionMode,
+    /** Compatibility strategy for this call. */
+    val policy: CompatibilityPolicy,
+    /** Maximum bytes accepted for one unary response body. */
+    val maxResponseBodyBytes: Long,
+    /** Maximum bytes collected from a streaming error body. */
+    val maxStreamingErrorBodyBytes: Long,
+    /** Maximum bytes accepted for one streaming frame. */
+    val maxFrameBytes: Long,
+    /** Absolute deadline, when the caller supplied one. */
+    val deadline: Instant?,
+    /** Client defaults visible to later stages. */
+    val clientConfiguration: ModelClientConfiguration,
+    /** Options supplied for this call. */
+    val options: InteractionOptions,
+)

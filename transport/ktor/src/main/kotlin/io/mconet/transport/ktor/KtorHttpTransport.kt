@@ -7,10 +7,18 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpMethod
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.exhausted
+import io.ktor.utils.io.readBuffer
+import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.HeaderField
 import io.mconet.core.domain.ImmutableBytes
+import io.mconet.core.domain.InteractionPhase
+import io.mconet.core.domain.ModelInteractionError
+import io.mconet.core.domain.ModelInteractionErrorCodes
+import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.OpenIdentifier
 import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.spi.ComponentDescriptor
@@ -19,6 +27,9 @@ import io.mconet.core.spi.TransportContext
 import io.mconet.core.spi.TransportRequest
 import io.mconet.core.spi.TransportResponse
 import io.mconet.core.spi.TransportResponseMetadata
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.io.readByteArray
 
 /**
  * HTTP transport that sends one model request through a Ktor client.
@@ -53,16 +64,15 @@ class KtorHttpTransport(
      *
      * A 2xx status is [TransportOutcome.success]. Any other status from 100
      * through 599 is [TransportOutcome.serviceError]. The body is returned in
-     * either case and is not interpreted. [context] must already carry a
-     * positive byte ceiling. This path does not stop the read at that ceiling
-     * and does not apply [TransportContext.deadline].
+     * either case and is not interpreted. Reading stops at
+     * [TransportContext.maxResponseBodyBytes]. A body past that ceiling cancels
+     * the call and throws [ModelInteractionErrorCodes.RESPONSE_BODY_TOO_LARGE].
+     * [TransportContext.deadline] is not applied on this path.
      */
     override suspend fun send(
         request: TransportRequest,
         context: TransportContext,
     ): TransportResponse {
-        // The ceiling is required, but this path does not stop the read at it.
-        require(context.maxResponseBodyBytes > 0L)
         val response = execute(request)
         return TransportResponse(
             metadata =
@@ -71,8 +81,27 @@ class KtorHttpTransport(
                     statusCode = response.status.value,
                     headers = headerFields(response),
                 ),
-            body = ImmutableBytes.copyOf(response.bodyAsBytes()),
+            body = readBoundedBody(response, context.maxResponseBodyBytes),
         )
+    }
+
+    /**
+     * Reads [response] until [maxBytes], then stops.
+     *
+     * Bytes up to the ceiling are kept. The next unread byte means the body
+     * does not fit: that remainder is not copied, the call is cancelled, and
+     * the failure carries no byte count, header, or body text.
+     */
+    private suspend fun readBoundedBody(
+        response: HttpResponse,
+        maxBytes: Long,
+    ): ImmutableBytes {
+        val channel = response.bodyAsChannel()
+        val accepted = channel.readBuffer(maxBytes)
+        if (!channel.exhausted()) {
+            throw cancelOversizedBody(response, channel)
+        }
+        return ImmutableBytes.copyOf(accepted.readByteArray())
     }
 
     /**
@@ -94,6 +123,37 @@ class KtorHttpTransport(
             setBody(request.body.toByteArray())
         }
 }
+
+/**
+ * Cancels [response] after [channel] still has unread bytes.
+ *
+ * The thrown failure is the body-limit error. Cancelling the call stops any
+ * further socket read. The error text does not include the ceiling or the body.
+ */
+private fun cancelOversizedBody(
+    response: HttpResponse,
+    channel: ByteReadChannel,
+): ModelInteractionException {
+    val failure = responseBodyTooLarge()
+    channel.cancel(failure)
+    response.call.cancel(CancellationException(failure.message))
+    return failure
+}
+
+/**
+ * Returns the body-limit failure.
+ *
+ * The message, category, and phase are fixed. No received byte is attached.
+ */
+private fun responseBodyTooLarge(): ModelInteractionException =
+    ModelInteractionException(
+        ModelInteractionError(
+            code = ModelInteractionErrorCodes.RESPONSE_BODY_TOO_LARGE,
+            category = ErrorCategory.invalidRequest,
+            phase = InteractionPhase.transport,
+            message = "Response body exceeds its byte limit.",
+        ),
+    )
 
 /**
  * Maps an HTTP status to a transport outcome.

@@ -9,8 +9,12 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.HeaderField
 import io.mconet.core.domain.ImmutableBytes
+import io.mconet.core.domain.InteractionPhase
+import io.mconet.core.domain.ModelInteractionErrorCodes
+import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.QueryField
 import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.domain.UriValue
@@ -19,6 +23,8 @@ import io.mconet.core.spi.TransportRequest
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 class KtorHttpTransportTest {
@@ -96,6 +102,56 @@ class KtorHttpTransportTest {
         assertEquals(TransportOutcome.serviceError, response.metadata.outcome)
         assertEquals(302, response.metadata.statusCode)
         assertEquals("stay", response.body.toByteArray().decodeToString())
+        engine.close()
+    }
+
+    @Test
+    fun sendCancelsWhenTheBodyPassesTheContextCeiling() {
+        val engine =
+            MockEngine { request ->
+                val content =
+                    if (request.url.parameters["fit"] == "exact") {
+                        byteArrayOf(1, 2, 3, 4)
+                    } else {
+                        byteArrayOf(1, 2, 3, 4, 5)
+                    }
+                respond(
+                    content = content,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf("X-Secret", "TEST_ONLY_DO_NOT_USE"),
+                )
+            }
+        val transport = KtorHttpTransport(engine)
+        val exact =
+            runBlocking {
+                transport.send(
+                    TransportRequest(
+                        method = "GET",
+                        url = UriValue.absolute("https://models.example/v1"),
+                        query = listOf(QueryField.of("fit", "exact")),
+                    ),
+                    TransportContext(deadline = null, maxResponseBodyBytes = 4),
+                )
+            }
+        assertEquals(listOf(1.toByte(), 2.toByte(), 3.toByte(), 4.toByte()), exact.body.toByteArray().toList())
+        val error =
+            assertFailsWith<ModelInteractionException> {
+                runBlocking {
+                    transport.send(
+                        TransportRequest(
+                            method = "GET",
+                            url = UriValue.absolute("https://models.example/v1"),
+                        ),
+                        TransportContext(deadline = null, maxResponseBodyBytes = 4),
+                    )
+                }
+            }
+        assertEquals(ModelInteractionErrorCodes.RESPONSE_BODY_TOO_LARGE, error.error.code)
+        assertEquals(ErrorCategory.invalidRequest, error.error.category)
+        assertEquals(InteractionPhase.transport, error.error.phase)
+        assertEquals("Response body exceeds its byte limit.", error.error.message)
+        assertEquals(null, error.error.cause)
+        assertFalse(error.toString().contains("TEST_ONLY_DO_NOT_USE"))
         engine.close()
     }
 }

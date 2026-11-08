@@ -12,6 +12,8 @@ import io.mconet.core.spi.ModelClientConfiguration
  *
  * The caller's [sourceRequest] is not modified. Image bytes are copied or read
  * before [buildProtocolRequest]. The stored plan remains the validated plan.
+ * A redacted observation is published after the transport request exists and
+ * before any authorization handler runs.
  */
 internal suspend fun assemblePreparedInteraction(
     sourceRequest: ModelRequest,
@@ -44,6 +46,8 @@ internal suspend fun assemblePreparedInteraction(
             resolved.resolvedServiceAccess,
             encodedPayload,
         )
+    // The observation cannot see the body, query values, or an authorization header.
+    publishPreAuthorization(transportRequest, options.monitor)
     return PreparedInteraction(
         request = materializedRequest,
         sourceRequest = sourceRequest,

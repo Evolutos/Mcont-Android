@@ -102,7 +102,7 @@ private suspend fun readSuccess(
 /**
  * Copies the parsed facts onto the request target.
  */
-private fun assembleModelOutput(
+internal fun assembleModelOutput(
     prepared: PreparedInteraction,
     parsed: ParsedTaskResponse,
 ): ModelOutput {

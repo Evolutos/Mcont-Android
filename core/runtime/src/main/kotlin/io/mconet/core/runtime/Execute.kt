@@ -29,8 +29,9 @@ import kotlin.coroutines.coroutineContext
  *
  * [prepareInteraction] completes authorization before any model send. A unary
  * call then sends the authorized request, decodes with the decoder fixed
- * before that send, and parses with the selected adapter. A server stream is
- * not sent with the unary transport call.
+ * before that send, and parses with the selected adapter. A server stream
+ * opens when the transport can, and otherwise sends once and reads that body
+ * as one frame. Its success path does not use the success decoder.
  *
  * @throws ModelInteractionException when preparation fails, the transport
  * cannot complete the call, the response cannot be decoded or parsed, or the
@@ -287,7 +288,7 @@ internal fun resolveServerStreamReader(
  *
  * The message does not name a component instance. No adapter has been called.
  */
-private fun missingServerStreamReader(): ModelInteractionError {
+internal fun missingServerStreamReader(): ModelInteractionError {
     // Resolution is the stage that notices the missing reader, before planning.
     return ModelInteractionError(
         code = ModelInteractionErrorCodes.MISSING_SERVER_STREAM_READER,

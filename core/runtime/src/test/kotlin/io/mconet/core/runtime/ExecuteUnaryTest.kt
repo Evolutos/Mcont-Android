@@ -225,29 +225,29 @@ class ExecuteUnaryTest {
     }
 
     /**
-     * Does not use the unary send for a server stream.
+     * Completes a send-only server stream without the success decoder.
      */
     @Test
-    fun doesNotSendAServerStreamWithUnarySend() {
-        val transport =
-            FakeTransport { _, _ ->
-                // A server stream must not reach this unary send.
-                error("unary send")
-            }
-        val thrown =
-            assertFailsWith<ModelInteractionException> {
-                run(
-                    unaryAdapter(ParsedTaskResponse("unused")),
-                    unarySuccessDecoder(),
-                    unaryErrorDecoder(),
-                    transport,
-                    InteractionMode.serverStream,
-                    FakeServerStreamReader(OpenIdentifier.of("protocol.response")),
-                )
-            }
-        assertEquals(ModelInteractionErrorCodes.UNEXPECTED_TRANSPORT_OUTCOME, thrown.error.code)
-        assertEquals("A server stream is not sent as one response.", thrown.error.message)
-        assertTrue(transport.sendCalls().isEmpty())
+    fun completesASendOnlyServerStreamWithoutTheSuccessDecoder() {
+        val success = unarySuccessDecoder()
+        val adapter = unaryAdapter(ParsedTaskResponse("streamed", OpenIdentifier.of("stop")))
+        val transport = unaryResponse(TransportOutcome.success, "text/plain", ImmutableBytes.EMPTY)
+        val output =
+            run(
+                adapter,
+                success,
+                unaryErrorDecoder(),
+                transport,
+                InteractionMode.serverStream,
+                FakeServerStreamReader(OpenIdentifier.of("protocol.stream.custom"), "aggregate"),
+            )
+        // The reader type id is kept. A non-plan content type does not select the success decoder.
+        assertEquals("streamed", output.text)
+        assertEquals(OutputStatus.completed, output.status)
+        assertEquals(OpenIdentifier.of("protocol.stream.custom"), adapter.responsePayloads.single().typeId)
+        assertEquals("aggregate", adapter.responsePayloads.single().value)
+        assertTrue(success.bodies.isEmpty())
+        assertTrue(transport.openCalls().isEmpty())
     }
 
     /**

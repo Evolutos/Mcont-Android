@@ -10,6 +10,7 @@ dependencies {
     add("implementation", project(":integration:openai:chat-completions"))
     add("implementation", project(":transport:ktor"))
     add("testImplementation", libs.kotlin.test)
+    add("testImplementation", project(":testing"))
 }
 
 tasks.named<Test>("test") {

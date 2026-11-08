@@ -43,8 +43,10 @@ import kotlin.time.Instant
  * [transportRequest] uses [executionPlan] for the method, path, and media type,
  * and the merged access for the endpoint, remaining headers, and query.
  * [authorizationHandler] is the one handler selected for the merged access.
- * It has not been applied. [executionPlan] uses body-signing mode `none`;
- * any other mode fails before this value is returned. [payloadEncoder],
+ * [authorizedTransportRequest] is the request that handler returned.
+ * [transportRequest] is the request observed before that call and is not
+ * modified by it. [executionPlan] uses body-signing mode `none`; any other
+ * mode fails before the handler is applied. [payloadEncoder],
  * [successPayloadDecoder], [errorPayloadDecoder], and
  * [transport] are the four selected instances. [executionComponents] is the
  * frozen snapshot of those choices, the handler resolver, and the handler
@@ -81,10 +83,12 @@ class PreparedInteraction internal constructor(
     val protocolPayload: ErasedRuntimeValue,
     /** Bytes produced from [protocolPayload]. The plan was not encoded. */
     val encodedPayload: ImmutableBytes,
-    /** Encoded request. It has not been authorized or sent. */
+    /** Encoded request observed before authorization. It is not sent. */
     val transportRequest: TransportRequest,
-    /** Handler selected for the merged authorization. It has not been applied. */
+    /** Handler selected for the merged authorization. It has been applied once. */
     val authorizationHandler: AuthorizationHandler,
+    /** Request returned by [authorizationHandler]. It has not been sent. */
+    val authorizedTransportRequest: TransportRequest,
     /** Encoder selected for the request payload. */
     val payloadEncoder: PayloadEncoder,
     /** Decoder selected for a success payload. */
@@ -100,3 +104,48 @@ class PreparedInteraction internal constructor(
     /** Options supplied for this call. */
     val options: InteractionOptions,
 )
+
+/**
+ * Returns the prepared interaction for one authorized call.
+ *
+ * [pieces] supplies the payload, the request observed before authorization,
+ * and the request the handler returned. [resolved] still supplies the validated
+ * plan. This function does not apply the handler again and does not send.
+ */
+internal fun PreparedPieces.toInteraction(
+    sourceRequest: ModelRequest,
+    resolved: ResolvedIntegration,
+    selected: SelectedExecutionComponents,
+    executionComponents: InteractionExecutionComponents,
+    clientConfiguration: ModelClientConfiguration,
+    options: InteractionOptions,
+): PreparedInteraction {
+    // The authorized request is stored beside the pre-authorization request.
+    return PreparedInteraction(
+        request = materializedRequest,
+        sourceRequest = sourceRequest,
+        mode = resolved.settings.mode,
+        policy = resolved.settings.policy,
+        maxResponseBodyBytes = resolved.settings.maxResponseBodyBytes,
+        maxStreamingErrorBodyBytes = resolved.settings.maxStreamingErrorBodyBytes,
+        maxFrameBytes = resolved.settings.maxFrameBytes,
+        deadline = resolved.settings.deadline,
+        serverStreamReader = resolved.serverStreamReader,
+        taskProtocolAdapter = resolved.taskProtocolAdapter,
+        serviceAccessResolver = resolved.serviceAccessResolver,
+        resolvedServiceAccess = resolved.resolvedServiceAccess,
+        executionPlan = resolved.executionPlan,
+        protocolPayload = protocolPayload,
+        encodedPayload = encodedPayload,
+        transportRequest = transportRequest,
+        authorizationHandler = authorizationHandler,
+        authorizedTransportRequest = authorizedTransportRequest,
+        payloadEncoder = selected.payloadEncoder,
+        successPayloadDecoder = selected.successPayloadDecoder,
+        errorPayloadDecoder = selected.errorPayloadDecoder,
+        transport = selected.transport,
+        executionComponents = executionComponents,
+        clientConfiguration = clientConfiguration,
+        options = options,
+    )
+}

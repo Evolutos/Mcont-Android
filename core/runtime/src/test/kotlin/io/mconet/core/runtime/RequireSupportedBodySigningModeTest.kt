@@ -40,10 +40,10 @@ import kotlin.test.assertTrue
  */
 class RequireSupportedBodySigningModeTest {
     /**
-     * Accepts `none` and does not apply the selected handler.
+     * Accepts `none` and applies the selected handler once.
      */
     @Test
-    fun acceptsNoneWithoutApplyingTheHandler() {
+    fun acceptsNoneAndAppliesTheHandlerOnce() {
         val handler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         runBlocking {
             execute(
@@ -53,8 +53,8 @@ class RequireSupportedBodySigningModeTest {
                 componentSources = suppliedComponents(),
             )
         }
-        // The replacement plan's mode is ignored. Application is the next step.
-        assertEquals(0, handler.applications().size)
+        // The replacement plan's mode is ignored. The selected handler is applied once.
+        assertEquals(1, handler.applications().size)
     }
 
     /**

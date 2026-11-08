@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
  */
 class SelectAuthorizationHandlerTest {
     /**
-     * Returns the one accepting handler and does not apply it.
+     * Returns the one accepting handler and applies only that handler.
      */
     @Test
     fun selectsTheSingleAcceptingHandlerBeforeSend() {
@@ -57,9 +57,9 @@ class SelectAuthorizationHandlerTest {
                     componentSources = suppliedComponents(),
                 )
             }
-        // The later candidate wins because it is the only match. Neither handler is applied.
+        // The later candidate wins because it is the only match. Only that handler is applied.
         assertSame(match, prepared.authorizationHandler)
-        assertEquals(0, match.applications().size)
+        assertEquals(1, match.applications().size)
         assertEquals(0, other.applications().size)
     }
 

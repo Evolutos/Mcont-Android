@@ -71,7 +71,8 @@ class PublishPreAuthorizationTest {
         assertTrue(event.message.contains("bodyBytes=" + secret.length))
         assertTrue(!event.message.contains(secret))
         assertTrue(!event.message.contains("?"))
-        assertEquals(0, handler.applications().size)
+        // The event was stored before apply. The handler still runs once afterward.
+        assertEquals(1, handler.applications().size)
     }
 
     /**

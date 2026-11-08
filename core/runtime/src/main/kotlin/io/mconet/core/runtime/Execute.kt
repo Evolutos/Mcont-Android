@@ -24,7 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
 /**
- * Prepares one interaction through the body-signing gate and does not send it.
+ * Prepares one interaction through authorization and does not send it.
  *
  * The request is normalized first. [options] then supplies the mode, the
  * compatibility strategy, and any byte ceiling the caller set. A missing mode
@@ -57,8 +57,12 @@ import kotlin.coroutines.coroutineContext
  * does not replace the validated plan. The selected encoder then encodes that
  * payload and does not receive the plan. The validated plan's body-signing
  * mode must then be `none`. Any other mode fails with
- * [ModelInteractionErrorCodes.UNSUPPORTED_BODY_SIGNING] and does not apply the
- * selected handler.
+ * [ModelInteractionErrorCodes.UNSUPPORTED_BODY_SIGNING] before the selected
+ * handler is applied. When the mode is `none`, that handler's `apply` runs
+ * once. The runtime does not read a credential. A handler failure that is
+ * already a model interaction error is rethrown. Any other failure becomes
+ * `authorization_failed` in the authorization phase, and its message is not
+ * copied. A returned header that contains NUL, CR, or LF fails before send.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -70,8 +74,9 @@ import kotlin.coroutines.coroutineContext
  * deadline has expired, resolved access is incomplete, planning fails, or the
  * mode is outside unary and server stream, or one of the four roles cannot
  * be filled by a single component, a selected port does not match the plan, a
- * required capability is absent, a request image cannot be stored, or the
- * plan asks for a body-signing mode other than `none`.
+ * required capability is absent, a request image cannot be stored, the plan
+ * asks for a body-signing mode other than `none`, or applying the selected
+ * handler fails.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(

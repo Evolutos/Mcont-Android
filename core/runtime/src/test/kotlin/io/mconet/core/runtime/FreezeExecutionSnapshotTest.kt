@@ -163,7 +163,7 @@ class FreezeExecutionSnapshotTest {
                 )
             }
 
-        // The candidate is stored on the snapshot. Selection after the snapshot asks supports once and does not apply.
+        // The candidate is stored on the snapshot. Selection after the snapshot asks supports once.
         assertSame(handler, prepared.executionComponents.authorizationHandlers.single())
         assertSame(handler, prepared.authorizationHandler)
         assertEquals(1, handler.supportsCalls)
@@ -331,7 +331,7 @@ private class CountingHandler : AuthorizationHandler {
         request: TransportRequest,
         authorization: Authorization,
     ): TransportRequest {
-        // Freezing does not apply authorization.
+        // Freezing does not call this method. Later application returns the same request.
         return request
     }
 }

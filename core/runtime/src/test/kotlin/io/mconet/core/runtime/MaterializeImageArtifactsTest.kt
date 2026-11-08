@@ -61,11 +61,11 @@ class MaterializeImageArtifactsTest {
                     componentSources = suppliedComponents(),
                 )
             }
-        // The caller's catalog stays empty, and the reader script was not entered.
+        // The caller's catalog stays empty. Authorization runs only after that check.
         val artifacts = prepared.request.task.artifacts
         assertTrue(artifacts.isEmpty())
         assertEquals(0, reader.reads().size)
-        assertEquals(0, handler.applications().size)
+        assertEquals(1, handler.applications().size)
     }
 
     /**
@@ -244,7 +244,8 @@ class MaterializeImageArtifactsTest {
         assertContentEquals(png, stored.bytes.toByteArray())
         assertEquals(listOf("https://images.example/photo.png" to 20L * 1024L * 1024L), reader.reads())
         assertIs<ImageArtifact.Uri>(source.task.artifacts.single())
-        assertEquals(0, handler.applications().size)
+        // The reader finished before the handler. The handler runs once after the image is stored.
+        assertEquals(1, handler.applications().size)
     }
 
     /**
@@ -475,12 +476,12 @@ class MaterializeImageArtifactsTest {
     }
 
     /**
-     * Returns options with a supporting adapter and [handler], which must not run.
+     * Returns options with a supporting adapter and [handler].
      */
     private fun ready(
         handler: FakeAuthorizationHandler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key")),
     ): InteractionOptions {
-        // The handler is present so a test can prove image reading does not apply it.
+        // A failure before authorization can prove the handler was not applied.
         return InteractionOptions(
             components =
                 RuntimeComponents(

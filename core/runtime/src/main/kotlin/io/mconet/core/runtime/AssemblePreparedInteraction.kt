@@ -15,7 +15,9 @@ import io.mconet.core.spi.ModelClientConfiguration
  * A redacted observation is published after the transport request exists and
  * before any authorization handler runs. The handler is selected and then the
  * validated plan's body-signing mode is checked. A mode other than `none`
- * fails before that handler is applied.
+ * fails before that handler is applied. When the mode is `none`, the selected
+ * handler is applied once. The runtime does not read a credential, and the
+ * request published before authorization is left unchanged.
  */
 internal suspend fun assemblePreparedInteraction(
     sourceRequest: ModelRequest,
@@ -51,37 +53,35 @@ internal suspend fun assemblePreparedInteraction(
     // The observation cannot see the body, query values, or an authorization header.
     publishPreAuthorization(transportRequest, options.monitor)
     // Selection happens after the snapshot and before the signing gate or send.
+    val authorization = resolved.resolvedServiceAccess.authorization
     val authorizationHandler =
         selectAuthorizationHandler(
             executionComponents,
-            resolved.resolvedServiceAccess.authorization,
+            authorization,
         )
-    // The validated plan is the one that was checked. A handler is not applied here.
+    // The validated plan is the one that was checked. A rejected mode never reaches apply.
     requireSupportedBodySigningMode(resolved.executionPlan.bodySigningMode)
-    return PreparedInteraction(
-        request = materializedRequest,
-        sourceRequest = sourceRequest,
-        mode = resolved.settings.mode,
-        policy = resolved.settings.policy,
-        maxResponseBodyBytes = resolved.settings.maxResponseBodyBytes,
-        maxStreamingErrorBodyBytes = resolved.settings.maxStreamingErrorBodyBytes,
-        maxFrameBytes = resolved.settings.maxFrameBytes,
-        deadline = resolved.settings.deadline,
-        serverStreamReader = resolved.serverStreamReader,
-        taskProtocolAdapter = resolved.taskProtocolAdapter,
-        serviceAccessResolver = resolved.serviceAccessResolver,
-        resolvedServiceAccess = resolved.resolvedServiceAccess,
-        executionPlan = resolved.executionPlan,
-        protocolPayload = protocolPayload,
-        encodedPayload = encodedPayload,
-        transportRequest = transportRequest,
-        authorizationHandler = authorizationHandler,
-        payloadEncoder = selected.payloadEncoder,
-        successPayloadDecoder = selected.successPayloadDecoder,
-        errorPayloadDecoder = selected.errorPayloadDecoder,
-        transport = selected.transport,
-        executionComponents = executionComponents,
-        clientConfiguration = clientConfiguration,
-        options = options,
+    // Selection already required an authorization, so the handler can be applied once.
+    check(authorization != null) { "Selection already required an authorization." }
+    val authorizedTransportRequest =
+        applyAuthorization(
+            authorizationHandler,
+            transportRequest,
+            authorization,
+        )
+    return PreparedPieces(
+        materializedRequest,
+        protocolPayload,
+        encodedPayload,
+        transportRequest,
+        authorizationHandler,
+        authorizedTransportRequest,
+    ).toInteraction(
+        sourceRequest,
+        resolved,
+        selected,
+        executionComponents,
+        clientConfiguration,
+        options,
     )
 }

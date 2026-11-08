@@ -37,6 +37,13 @@ internal suspend fun assemblePreparedInteraction(
         )
     // Only the payload is encoded. The validated plan is not passed to the encoder.
     val encodedPayload = selected.payloadEncoder.encode(protocolPayload)
+    // The method and path come from the validated plan. A plan returned by buildRequest is not used.
+    val transportRequest =
+        assembleTransportRequest(
+            resolved.executionPlan,
+            resolved.resolvedServiceAccess,
+            encodedPayload,
+        )
     return PreparedInteraction(
         request = materializedRequest,
         sourceRequest = sourceRequest,
@@ -53,6 +60,7 @@ internal suspend fun assemblePreparedInteraction(
         executionPlan = resolved.executionPlan,
         protocolPayload = protocolPayload,
         encodedPayload = encodedPayload,
+        transportRequest = transportRequest,
         payloadEncoder = selected.payloadEncoder,
         successPayloadDecoder = selected.successPayloadDecoder,
         errorPayloadDecoder = selected.errorPayloadDecoder,

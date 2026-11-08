@@ -18,6 +18,7 @@ import io.mconet.core.spi.ServerStreamReader
 import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
 import io.mconet.core.spi.Transport
+import io.mconet.core.spi.TransportRequest
 import kotlin.time.Instant
 
 /**
@@ -37,7 +38,10 @@ import kotlin.time.Instant
  * call. [protocolPayload] is the unencoded payload from one
  * [TaskProtocolAdapter.buildRequest] call. A different plan returned with that
  * payload does not replace [executionPlan]. [encodedPayload] is that payload
- * encoded by [payloadEncoder]. The plan itself is not encoded. [payloadEncoder],
+ * encoded by [payloadEncoder]. The plan itself is not encoded.
+ * [transportRequest] uses [executionPlan] for the method, path, and media type,
+ * and the merged access for the endpoint, remaining headers, and query.
+ * [payloadEncoder],
  * [successPayloadDecoder], [errorPayloadDecoder], and
  * [transport] are the four selected instances. [executionComponents] is the
  * frozen snapshot of those choices, the handler resolver, and the handler
@@ -74,6 +78,8 @@ class PreparedInteraction internal constructor(
     val protocolPayload: ErasedRuntimeValue,
     /** Bytes produced from [protocolPayload]. The plan was not encoded. */
     val encodedPayload: ImmutableBytes,
+    /** Encoded request. It has not been authorized or sent. */
+    val transportRequest: TransportRequest,
     /** Encoder selected for the request payload. */
     val payloadEncoder: PayloadEncoder,
     /** Decoder selected for a success payload. */

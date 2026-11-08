@@ -54,7 +54,8 @@ import kotlin.coroutines.coroutineContext
  * with [ModelClientConfiguration.maxImageBytes]. An empty catalog is not read.
  * [TaskProtocolAdapter.buildRequest] then runs once on that request and the
  * validated plan. The payload is kept. A different plan in the return value
- * does not replace the validated plan.
+ * does not replace the validated plan. The selected encoder then encodes that
+ * payload and does not receive the plan.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream

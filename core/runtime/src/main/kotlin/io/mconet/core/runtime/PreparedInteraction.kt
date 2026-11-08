@@ -3,6 +3,7 @@
 package io.mconet.core.runtime
 
 import io.mconet.core.domain.CompatibilityPolicy
+import io.mconet.core.domain.ImmutableBytes
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ServiceAccess
@@ -35,7 +36,8 @@ import kotlin.time.Instant
  * [executionPlan] is the plan returned by one [TaskProtocolAdapter.preparePlan]
  * call. [protocolPayload] is the unencoded payload from one
  * [TaskProtocolAdapter.buildRequest] call. A different plan returned with that
- * payload does not replace [executionPlan]. [payloadEncoder],
+ * payload does not replace [executionPlan]. [encodedPayload] is that payload
+ * encoded by [payloadEncoder]. The plan itself is not encoded. [payloadEncoder],
  * [successPayloadDecoder], [errorPayloadDecoder], and
  * [transport] are the four selected instances. [executionComponents] is the
  * frozen snapshot of those choices, the handler resolver, and the handler
@@ -70,6 +72,8 @@ class PreparedInteraction internal constructor(
     val executionPlan: ProtocolExecutionPlan,
     /** Unencoded payload. The validated [executionPlan] still governs it. */
     val protocolPayload: ErasedRuntimeValue,
+    /** Bytes produced from [protocolPayload]. The plan was not encoded. */
+    val encodedPayload: ImmutableBytes,
     /** Encoder selected for the request payload. */
     val payloadEncoder: PayloadEncoder,
     /** Decoder selected for a success payload. */

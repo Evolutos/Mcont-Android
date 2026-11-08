@@ -8,6 +8,7 @@ import io.mconet.core.domain.ModelRequest
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
 import io.mconet.core.spi.ServerStreamReader
+import io.mconet.core.spi.TaskProtocolAdapter
 import kotlin.time.Instant
 
 /**
@@ -20,8 +21,8 @@ import kotlin.time.Instant
  * is absent when the caller did not supply one. [serverStreamReader] is present
  * only for [InteractionMode.serverStream]; every other mode keeps it null even
  * when a reader was configured. The request target and task are not replaced
- * by [clientConfiguration]. This value does not select an adapter and does not
- * send a model request.
+ * by [clientConfiguration]. [taskProtocolAdapter] is the adapter selected for
+ * this call. This value does not prepare a plan and does not send a model request.
  */
 class PreparedInteraction internal constructor(
     /** Normalized request for this call. */
@@ -42,6 +43,8 @@ class PreparedInteraction internal constructor(
     val deadline: Instant?,
     /** Reader required by a server stream, absent for every other mode. */
     val serverStreamReader: ServerStreamReader?,
+    /** Adapter selected for this call. */
+    val taskProtocolAdapter: TaskProtocolAdapter,
     /** Client defaults visible to later stages. */
     val clientConfiguration: ModelClientConfiguration,
     /** Options supplied for this call. */

@@ -72,6 +72,14 @@ suspend fun execute(
             options.components,
             clientConfiguration.components,
         )
+    // supports reads the task descriptor. A rejected adapter does not reach preparePlan.
+    val taskProtocolAdapter =
+        selectTaskProtocolAdapter(
+            normalizedRequest,
+            mode,
+            options.components,
+            clientConfiguration.components,
+        )
     return PreparedInteraction(
         request = normalizedRequest,
         sourceRequest = request,
@@ -82,6 +90,7 @@ suspend fun execute(
         maxFrameBytes = maxFrameBytes,
         deadline = deadline,
         serverStreamReader = serverStreamReader,
+        taskProtocolAdapter = taskProtocolAdapter,
         clientConfiguration = clientConfiguration,
         options = options,
     )

@@ -7,6 +7,7 @@ import io.mconet.core.domain.ConversationTask
 import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.InteractionPhase
+import io.mconet.core.domain.ModelInteractionError
 import io.mconet.core.domain.ModelInteractionErrorCodes
 import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.ModelRequest
@@ -19,8 +20,11 @@ import io.mconet.core.domain.TextMessage
 import io.mconet.core.domain.UriValue
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
+import io.mconet.core.spi.ParsedTaskResponse
+import io.mconet.core.spi.ProtocolExecutionPlan
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.testing.FakeServerStreamReader
+import io.mconet.testing.FakeTaskProtocolAdapter
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.cancellation.CancellationException
@@ -55,9 +59,11 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     request,
-                    InteractionOptions(
-                        mode = InteractionMode.serverStream,
-                        components = RuntimeComponents(serverStreamReader = reader),
+                    ready(
+                        InteractionOptions(
+                            mode = InteractionMode.serverStream,
+                            components = RuntimeComponents(serverStreamReader = reader),
+                        ),
                     ),
                     InteractionMode.unary,
                     configuration,
@@ -65,7 +71,12 @@ class ExecuteInteractionTest {
             }
         val fallback =
             runBlocking {
-                execute(request, InteractionOptions(), InteractionMode.of("extension.mode"), configuration)
+                execute(
+                    request,
+                    ready(InteractionOptions()),
+                    InteractionMode.of("extension.mode"),
+                    configuration,
+                )
             }
 
         // The client target does not replace the request. An extension mode is kept for a later gate.
@@ -88,7 +99,7 @@ class ExecuteInteractionTest {
                 policy = CompatibilityPolicy.strict,
                 maxResponseBodyBytes = 32L,
             )
-        val prepared = runBlocking { execute(textRequest(), options, InteractionMode.unary) }
+        val prepared = runBlocking { execute(textRequest(), ready(options), InteractionMode.unary) }
 
         // One supplied ceiling does not change the other two SDK defaults.
         assertEquals(CompatibilityPolicy.strict, prepared.policy)
@@ -109,7 +120,7 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     request,
-                    InteractionOptions(),
+                    ready(InteractionOptions()),
                     InteractionMode.unary,
                     ModelClientConfiguration(defaultServiceAccess = clientAccess),
                 )
@@ -172,7 +183,7 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     textRequest(),
-                    InteractionOptions(deadline = Instant.DISTANT_FUTURE),
+                    ready(InteractionOptions(deadline = Instant.DISTANT_FUTURE)),
                     InteractionMode.unary,
                 )
             }
@@ -247,9 +258,11 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     textRequest(),
-                    InteractionOptions(
-                        mode = InteractionMode.serverStream,
-                        components = RuntimeComponents(serverStreamReader = callReader),
+                    ready(
+                        InteractionOptions(
+                            mode = InteractionMode.serverStream,
+                            components = RuntimeComponents(serverStreamReader = callReader),
+                        ),
                     ),
                     InteractionMode.unary,
                     ModelClientConfiguration(
@@ -272,7 +285,7 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     textRequest(),
-                    InteractionOptions(mode = InteractionMode.serverStream),
+                    ready(InteractionOptions(mode = InteractionMode.serverStream)),
                     InteractionMode.unary,
                     ModelClientConfiguration(
                         components = RuntimeComponents(serverStreamReader = clientReader),
@@ -294,18 +307,74 @@ class ExecuteInteractionTest {
             runBlocking {
                 execute(
                     textRequest(),
-                    InteractionOptions(components = RuntimeComponents(serverStreamReader = reader)),
+                    ready(InteractionOptions(components = RuntimeComponents(serverStreamReader = reader))),
                     InteractionMode.unary,
                 )
             }
         val extension =
             runBlocking {
-                execute(textRequest(), InteractionOptions(), InteractionMode.of("extension.mode"))
+                execute(textRequest(), ready(InteractionOptions()), InteractionMode.of("extension.mode"))
             }
 
         // The snapshot may carry a reader only for a server stream, so these modes keep none.
         assertNull(unary.serverStreamReader)
         assertNull(extension.serverStreamReader)
+    }
+
+    /**
+     * Adds a supporting adapter when the call has not already selected an integration.
+     */
+    private fun ready(options: InteractionOptions): InteractionOptions {
+        // Reader and other slots stay. Only a missing adapter is filled, so a later test can replace it.
+        val components = options.components
+        if (components.taskProtocolAdapter != null || components.modelIntegrationResolver != null) {
+            return options
+        }
+        return options.copy(
+            components =
+                RuntimeComponents(
+                    modelIntegrationResolver = components.modelIntegrationResolver,
+                    taskProtocolAdapter = supportingAdapter(),
+                    serviceAccessResolver = components.serviceAccessResolver,
+                    payloadEncoder = components.payloadEncoder,
+                    successPayloadDecoder = components.successPayloadDecoder,
+                    errorPayloadDecoder = components.errorPayloadDecoder,
+                    transport = components.transport,
+                    serverStreamReader = components.serverStreamReader,
+                    authorizationHandlerResolver = components.authorizationHandlerResolver,
+                    authorizationHandlers = components.authorizationHandlers,
+                ),
+        )
+    }
+
+    /**
+     * Returns an adapter that accepts every target, task, and mode.
+     */
+    private fun supportingAdapter(): FakeTaskProtocolAdapter {
+        // The scripted plan is unused here. The flag is what lets the call pass adapter selection.
+        return FakeTaskProtocolAdapter(
+            supported = true,
+            plan =
+                ProtocolExecutionPlan(
+                    method = "POST",
+                    path = "/v1/custom",
+                    primaryMediaType = "application/custom",
+                    structuredSuffix = null,
+                    requestTypeId = OpenIdentifier.of("protocol.request"),
+                    successTypeId = OpenIdentifier.of("protocol.response"),
+                    errorTypeId = OpenIdentifier.of("protocol.error"),
+                    capabilities = emptySet(),
+                    bodySigningMode = "none",
+                ),
+            parsed = ParsedTaskResponse(""),
+            failure =
+                ModelInteractionError(
+                    code = "invalid_response_payload",
+                    category = ErrorCategory.invalidRequest,
+                    phase = InteractionPhase.decoding,
+                    message = "The error payload was not usable.",
+                ),
+        )
     }
 
     /**

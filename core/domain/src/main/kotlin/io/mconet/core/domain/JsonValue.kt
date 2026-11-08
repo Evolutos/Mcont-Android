@@ -13,8 +13,8 @@ import java.math.BigDecimal
  * the insertion order of their first occurrence; a repeated name keeps that
  * position and replaces the value, matching `JSON.parse`.
  *
- * The type does not parse a JSON document and does not serialize one. Those
- * steps belong to the JSON codec. Callers build values with the nested factories.
+ * Callers build values with the nested factories. This type does not parse a
+ * JSON document and does not write JSON text.
  */
 sealed interface JsonValue {
     /**
@@ -79,7 +79,7 @@ sealed interface JsonValue {
          * Returns a structural description of the canonical decimal.
          */
         override fun toString(): String {
-            // The description is not JSON text. Encoding belongs to the codec.
+            // The description identifies the canonical decimal. It is not JSON text.
             return "NumberValue(canonical=$canonical)"
         }
 
@@ -201,7 +201,7 @@ sealed interface JsonValue {
          * Returns a structural description that includes the element snapshot.
          */
         override fun toString(): String {
-            // Debugging text is not JSON encoding. The codec owns wire text.
+            // The description lists the snapshot. It is not JSON text.
             return "ArrayValue(values=$values)"
         }
 

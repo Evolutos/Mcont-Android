@@ -13,7 +13,7 @@ package io.mconet.core.domain
  *
  * The type does not promise that the JVM has erased the plaintext. It also has
  * no kotlinx serializer. Callers that must read the text use [expose] and keep
- * the result inside the narrowest authorization step.
+ * the revealed text inside the authorization operation that needs it.
  */
 class SecretValue private constructor(
     private val value: String,

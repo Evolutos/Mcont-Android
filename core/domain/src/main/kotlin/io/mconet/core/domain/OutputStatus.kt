@@ -7,8 +7,7 @@ package io.mconet.core.domain
  *
  * The companion constants are the standard statuses. [parse] also accepts any
  * other legal [OpenIdentifier]. An unrecognized status is not rewritten to
- * [unknown]. Finish-reason mapping uses these constants later and is not part
- * of this type.
+ * [unknown].
  */
 @JvmInline
 value class OutputStatus private constructor(

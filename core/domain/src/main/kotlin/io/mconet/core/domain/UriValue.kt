@@ -8,8 +8,8 @@ package io.mconet.core.domain
  * [Absolute] and [Relative] are different forms. The form is derived from the
  * text and must agree with it: a scheme makes a reference absolute, and a
  * reference without a scheme is relative. Construction does not resolve,
- * encode, or rewrite the text. Service-endpoint policy, including scheme
- * allowlists and the rejection of userinfo, is not part of this type.
+ * encode, or rewrite the text. It also does not restrict the scheme or reject
+ * userinfo.
  */
 sealed interface UriValue {
     /**

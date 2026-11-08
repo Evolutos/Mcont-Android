@@ -2,6 +2,7 @@
 
 package io.mconet.integration.openai.chat
 
+import io.mconet.core.domain.AssistantToolTurn
 import io.mconet.core.domain.ErrorCategory
 import io.mconet.core.domain.InteractionPhase
 import io.mconet.core.domain.JsonValue
@@ -10,6 +11,7 @@ import io.mconet.core.domain.ModelInteractionErrorCodes
 import io.mconet.core.domain.ModelOutput
 import io.mconet.core.domain.OpenIdentifier
 import io.mconet.core.domain.ProcessingResult
+import io.mconet.core.domain.ToolCall
 import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.spi.ErasedRuntimeValue
 import io.mconet.core.spi.ParsedTaskResponse
@@ -21,8 +23,9 @@ import io.mconet.core.spi.TransportResponseMetadata
  * [payload] must use `protocol.openai.chat-response`, and [metadata] must be a
  * success outcome. Choice text is kept in service order and is not trimmed.
  * Finish reasons must be the same open identifier. A repeated choice index
- * fails. Image parts become artifacts in wire order. This function does not
- * build a model output.
+ * fails. Image parts become artifacts in wire order. A choice with a
+ * well-formed `tool_calls` list becomes one assistant tool turn. This function
+ * does not build a model output.
  */
 fun parseOpenAiChatCompletionResponse(
     payload: ErasedRuntimeValue,
@@ -74,12 +77,20 @@ private fun responseFor(
         return images
     }
     val text = choices.joinToString(separator = "") { choice -> choice.text }
+    val turns = ArrayList<AssistantToolTurn>()
+    for (choice in choices) {
+        // A choice with no calls stays in the joined text and is not a tool turn.
+        if (choice.toolCalls.isNotEmpty()) {
+            turns.add(AssistantToolTurn(choice.text, choice.toolCalls))
+        }
+    }
     return ProcessingResult.Success(
         ParsedTaskResponse(
             text = text,
             finishReason = (reason as ProcessingResult.Success).value,
             usage = (parsedUsage as ProcessingResult.Success).value,
             artifacts = (images as ProcessingResult.Success).value,
+            assistantToolTurns = turns,
         ),
     )
 }
@@ -146,9 +157,14 @@ private fun readChoice(value: JsonValue): ProcessingResult<ChoiceFacts> {
             "Chat completion choice must contain an index, message, and finish reason.",
         )
     }
-    return when (val text = choiceText(message)) {
-        is ProcessingResult.Failure -> text
-        is ProcessingResult.Success -> ProcessingResult.Success(ChoiceFacts(index, text.value, reason))
+    val text = choiceText(message)
+    if (text is ProcessingResult.Failure) {
+        return text
+    }
+    return when (val calls = readOpenAiChatToolCalls(message)) {
+        is ProcessingResult.Failure -> calls
+        is ProcessingResult.Success ->
+            ProcessingResult.Success(ChoiceFacts(index, (text as ProcessingResult.Success).value, reason, calls.value))
     }
 }
 
@@ -289,6 +305,7 @@ private class ChoiceFacts(
     val index: Long,
     val text: String,
     val reason: String,
+    val toolCalls: List<ToolCall>,
 )
 
 /** Success body that contains no choice. */

@@ -115,6 +115,7 @@ internal fun assembleModelOutput(
         finishReason = parsed.finishReason,
         usage = parsed.usage,
         artifacts = parsed.artifacts,
+        assistantToolTurns = parsed.assistantToolTurns,
     )
 }
 

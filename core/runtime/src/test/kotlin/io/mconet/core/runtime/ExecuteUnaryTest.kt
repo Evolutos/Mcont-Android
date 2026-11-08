@@ -2,6 +2,7 @@
 
 package io.mconet.core.runtime
 
+import io.mconet.core.domain.AssistantToolTurn
 import io.mconet.core.domain.Authorization
 import io.mconet.core.domain.ConversationTask
 import io.mconet.core.domain.ErrorCategory
@@ -19,6 +20,7 @@ import io.mconet.core.domain.OutputStatus
 import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.domain.TaskDescriptor
 import io.mconet.core.domain.TextMessage
+import io.mconet.core.domain.ToolCall
 import io.mconet.core.domain.TransportOutcome
 import io.mconet.core.domain.UriValue
 import io.mconet.core.spi.InteractionOptions
@@ -50,11 +52,24 @@ class ExecuteUnaryTest {
         val body = ImmutableBytes.copyOf("success".encodeToByteArray())
         val success = unarySuccessDecoder()
         val error = unaryErrorDecoder()
+        val turn =
+            AssistantToolTurn(
+                text = "hello",
+                toolCalls =
+                    listOf(
+                        ToolCall(
+                            id = OpenIdentifier.of("call.1"),
+                            name = OpenIdentifier.of("tool.lookup"),
+                            arguments = "{ }",
+                        ),
+                    ),
+            )
         val parsed =
             ParsedTaskResponse(
                 text = "hello",
                 finishReason = OpenIdentifier.of("stop"),
                 usage = ModelOutput.Usage(inputTokens = 1.0, outputTokens = 2.0, totalTokens = 3.0),
+                assistantToolTurns = listOf(turn),
             )
         val adapter = unaryAdapter(parsed)
         val output =
@@ -70,6 +85,7 @@ class ExecuteUnaryTest {
         assertEquals("hello", output.text)
         assertEquals(OpenIdentifier.of("stop"), output.finishReason)
         assertEquals(parsed.usage, output.usage)
+        assertEquals(parsed.assistantToolTurns, output.assistantToolTurns)
         assertEquals(OpenIdentifier.of("service.vendor"), output.target.serviceId)
         assertEquals(listOf(body), success.bodies)
         assertTrue(error.bodies.isEmpty())

@@ -27,6 +27,7 @@ class ParsedTaskResponseTest {
         assertNull(parsed.finishReason)
         assertNull(parsed.usage)
         assertEquals(emptyList(), parsed.artifacts)
+        assertEquals(emptyList(), parsed.assistantToolTurns)
     }
 
     /**

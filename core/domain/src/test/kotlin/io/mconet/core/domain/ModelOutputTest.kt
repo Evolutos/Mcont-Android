@@ -29,6 +29,7 @@ class ModelOutputTest {
         assertNull(output.finishReason)
         assertNull(output.usage)
         assertEquals(emptyList(), output.artifacts)
+        assertEquals(emptyList(), output.assistantToolTurns)
     }
 
     /**

@@ -29,6 +29,41 @@ class ParseOpenAiChatCompletionResponseTest {
         assertEquals(2.0, parsed.value.usage?.outputTokens)
         assertEquals(3.0, parsed.value.usage?.totalTokens)
         assertEquals(emptyList(), parsed.value.artifacts)
+        assertEquals(emptyList(), parsed.value.assistantToolTurns)
+    }
+
+    /**
+     * Keeps one function call and leaves a choice without calls out of the turn list.
+     */
+    @Test
+    fun readsOneToolTurn() {
+        val parsed =
+            assertIs<ProcessingResult.Success<ParsedTaskResponse>>(
+                parseOpenAiChatCompletionResponse(payload(toolBody()), successMetadata()),
+            )
+        val turn = parsed.value.assistantToolTurns.single()
+        val call = turn.toolCalls.single()
+
+        // The joined text still includes the choice that did not call a function.
+        assertEquals("lo", parsed.value.text)
+        assertEquals("", turn.text)
+        assertEquals("call.1", call.id.value)
+        assertEquals("tool.lookup", call.name.value)
+        assertEquals("  { }  ", call.arguments)
+    }
+
+    /**
+     * Rejects a tool call list that is not an array of function calls.
+     */
+    @Test
+    fun rejectsAMalformedToolCall() {
+        val parsed = parseOpenAiChatCompletionResponse(payload(toolBody(calls = JsonValue.StringValue("x"))), successMetadata())
+
+        // The argument text is not copied into the failure.
+        assertEquals(
+            ModelInteractionErrorCodes.INVALID_RESPONSE_PAYLOAD,
+            assertIs<ProcessingResult.Failure>(parsed).error.code,
+        )
     }
 
     @Test
@@ -152,6 +187,51 @@ private fun imagePart(url: String): JsonValue =
                 JsonValue.ObjectValue.of(
                     listOf("url" to JsonValue.StringValue(url)),
                 ),
+        ),
+    )
+
+private fun toolBody(calls: JsonValue = oneCall()): JsonValue =
+    JsonValue.ObjectValue.of(
+        listOf(
+            "choices" to
+                JsonValue.ArrayValue.of(
+                    listOf(
+                        JsonValue.ObjectValue.of(
+                            listOf(
+                                "index" to JsonValue.NumberValue.of(0),
+                                "message" to
+                                    JsonValue.ObjectValue.of(
+                                        listOf(
+                                            "role" to JsonValue.StringValue("assistant"),
+                                            "content" to JsonValue.Null,
+                                            "tool_calls" to calls,
+                                        ),
+                                    ),
+                                "finish_reason" to JsonValue.StringValue("tool_calls"),
+                            ),
+                        ),
+                        choice(1, "lo", "tool_calls"),
+                    ),
+                ),
+        ),
+    )
+
+private fun oneCall(): JsonValue =
+    JsonValue.ArrayValue.of(
+        listOf(
+            JsonValue.ObjectValue.of(
+                listOf(
+                    "id" to JsonValue.StringValue("call.1"),
+                    "type" to JsonValue.StringValue("function"),
+                    "function" to
+                        JsonValue.ObjectValue.of(
+                            listOf(
+                                "name" to JsonValue.StringValue("tool.lookup"),
+                                "arguments" to JsonValue.StringValue("  { }  "),
+                            ),
+                        ),
+                ),
+            ),
         ),
     )
 

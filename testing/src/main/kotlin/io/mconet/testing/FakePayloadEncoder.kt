@@ -12,11 +12,14 @@ import io.mconet.core.spi.PayloadEncoder
  * Encoder that returns scripted bytes and keeps the payload type id.
  *
  * [encode] records [ErasedRuntimeValue.typeId] as supplied and returns the
- * configured bytes. It does not replace the type id, interpret the payload as
- * JSON, or send the bytes.
+ * configured bytes. [requestTypeId] is the descriptor port and may differ from
+ * the ids recorded at encode time. [capabilities] are the descriptor snapshot.
+ * It does not replace a type id, interpret the payload as JSON, or send the bytes.
  */
 class FakePayloadEncoder(
     private val bytes: ImmutableBytes = ImmutableBytes.EMPTY,
+    requestTypeId: OpenIdentifier? = null,
+    capabilities: Set<OpenIdentifier> = emptySet(),
 ) : PayloadEncoder {
     private val recordedTypeIds = mutableListOf<OpenIdentifier>()
 
@@ -27,8 +30,9 @@ class FakePayloadEncoder(
         ComponentDescriptor(
             name = "encoder.fake",
             version = "0.1.0",
-            capabilities = emptySet(),
+            capabilities = capabilities,
             source = ComponentDescriptor.APPLICATION,
+            requestTypeId = requestTypeId,
         )
 
     /**

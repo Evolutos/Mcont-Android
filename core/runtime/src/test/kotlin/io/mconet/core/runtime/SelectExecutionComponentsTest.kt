@@ -160,9 +160,17 @@ class SelectExecutionComponentsTest {
      */
     @Test
     fun selectsTheFourRolesIndependently() {
-        val encoder = FakePayloadEncoder()
-        val successDecoder = FakePayloadDecoder(OpenIdentifier.of("payload.success.call"))
-        val errorDecoder = FakePayloadDecoder(OpenIdentifier.of("payload.error.integration"))
+        val encoder = FakePayloadEncoder(requestTypeId = OpenIdentifier.of("protocol.request"))
+        val successDecoder =
+            FakePayloadDecoder(
+                OpenIdentifier.of("payload.success.call"),
+                responseTypeId = OpenIdentifier.of("protocol.response"),
+            )
+        val errorDecoder =
+            FakePayloadDecoder(
+                OpenIdentifier.of("payload.error.integration"),
+                responseTypeId = OpenIdentifier.of("protocol.error"),
+            )
         val transport = FakeTransport { _, _ -> error("unused") }
         val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
         val selected =

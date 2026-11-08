@@ -45,7 +45,9 @@ import kotlin.coroutines.coroutineContext
  * [ModelInteractionErrorCodes.UNSUPPORTED_INTERACTION_MODE]. The encoder, both
  * decoders, and the transport are then selected. [componentSources] supplies
  * the integration tier and the SDK defaults. An explicit interaction or client
- * instance is kept even when a lower tier also has one.
+ * instance is kept even when a lower tier also has one. Its port must then
+ * match the plan, and every plan capability must be declared by one of those
+ * four components. The plan media type is not required to be JSON.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -56,7 +58,8 @@ import kotlin.coroutines.coroutineContext
  * @throws ModelInteractionException when the request structure is invalid, the
  * deadline has expired, resolved access is incomplete, planning fails, or the
  * mode is outside unary and server stream, or one of the four roles cannot
- * be filled by a single component.
+ * be filled by a single component, a selected port does not match the plan, or
+ * a required capability is absent.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(
@@ -109,6 +112,8 @@ suspend fun execute(
     val executionPlan = prepareExecutionPlan(taskProtocolAdapter, plannedRequest, settings.mode, settings.policy)
     // The mode gate has passed. Only the four single-value roles use this precedence.
     val selected = selectExecutionComponents(options.components, clientConfiguration.components, componentSources)
+    // A mismatched explicit port fails here. A lower-priority component is not selected instead.
+    validateExecutionContracts(executionPlan, selected)
     return PreparedInteraction(
         request = plannedRequest,
         sourceRequest = request,

@@ -12,12 +12,15 @@ import io.mconet.core.spi.PayloadDecoder
  * Decoder that returns a caller-chosen type id.
  *
  * [decode] ignores the shape of the bytes and returns [typeId] with the
- * configured value. It does not choose a different type id from the bytes or
- * read response metadata.
+ * configured value. [responseTypeId] is the descriptor port and may differ
+ * from [typeId]. [capabilities] are the descriptor snapshot. It does not
+ * choose a type id from the bytes or read response metadata.
  */
 class FakePayloadDecoder(
     private val typeId: OpenIdentifier,
     private val value: Any? = null,
+    responseTypeId: OpenIdentifier? = null,
+    capabilities: Set<OpenIdentifier> = emptySet(),
 ) : PayloadDecoder {
     /**
      * Identity of this test decoder.
@@ -26,8 +29,9 @@ class FakePayloadDecoder(
         ComponentDescriptor(
             name = "decoder.fake",
             version = "0.1.0",
-            capabilities = emptySet(),
+            capabilities = capabilities,
             source = ComponentDescriptor.APPLICATION,
+            responseTypeId = responseTypeId,
         )
 
     /**

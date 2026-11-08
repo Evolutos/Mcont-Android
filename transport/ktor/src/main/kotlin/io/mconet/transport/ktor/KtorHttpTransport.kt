@@ -4,6 +4,11 @@ package io.mconet.transport.ktor
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.CIOEngineConfig
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -34,6 +39,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.io.readByteArray
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * HTTP transport that sends one model request through a Ktor client.
@@ -50,10 +57,20 @@ class KtorHttpTransport(
     engine: HttpClientEngine,
 ) : Transport,
     StreamingByteTransport {
+    /**
+     * Creates a transport on the CIO engine with the fixed timeouts.
+     */
+    constructor() : this(modelEngine())
+
     private val httpClient: HttpClient =
         HttpClient(engine) {
             // Model calls must not follow a 3xx response.
             followRedirects = false
+            install(HttpTimeout) {
+                connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+                requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+                socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+            }
         }
 
     override val descriptor: ComponentDescriptor =
@@ -72,13 +89,13 @@ class KtorHttpTransport(
      * either case and is not interpreted. Reading stops at
      * [TransportContext.maxResponseBodyBytes]. A body past that ceiling cancels
      * the call and throws [ModelInteractionErrorCodes.RESPONSE_BODY_TOO_LARGE].
-     * [TransportContext.deadline] is not applied on this path.
+     * A deadline earlier than a fixed timeout replaces that timeout.
      */
     override suspend fun send(
         request: TransportRequest,
         context: TransportContext,
     ): TransportResponse {
-        val response = execute(request)
+        val response = execute(request, context.deadline)
         return TransportResponse(
             metadata = responseMetadata(response),
             body = readBoundedBody(response, context.maxResponseBodyBytes),
@@ -98,7 +115,7 @@ class KtorHttpTransport(
         request: TransportRequest,
         context: TransportContext,
     ): StreamingTransportResponse {
-        val response = execute(request)
+        val response = execute(request, context.deadline)
         val channel = response.bodyAsChannel()
         return StreamingTransportResponse(
             metadata = responseMetadata(response),
@@ -159,7 +176,10 @@ class KtorHttpTransport(
      * call. Header names are already lowercase tokens. Query names stay in
      * their original case. The body is not logged.
      */
-    private suspend fun execute(request: TransportRequest): HttpResponse =
+    private suspend fun execute(
+        request: TransportRequest,
+        deadline: Instant?,
+    ): HttpResponse =
         httpClient.request(request.url.value) {
             method = HttpMethod(request.method)
             request.headers.forEach { header ->
@@ -169,6 +189,7 @@ class KtorHttpTransport(
                 url.parameters.append(field.name, field.value)
             }
             setBody(request.body.toByteArray())
+            applyCallTimeout(deadline)
         }
 }
 
@@ -247,6 +268,80 @@ private fun headerFields(response: HttpResponse): List<HeaderField> {
 
 /** Largest body slice returned as one frame. */
 private const val FRAME_BYTES: Int = 8192
+
+/** Time allowed to establish a connection. */
+internal const val CONNECT_TIMEOUT_MILLIS: Long = 10_000L
+
+/** Time allowed for one complete request. */
+internal const val REQUEST_TIMEOUT_MILLIS: Long = 120_000L
+
+/** Time allowed for a socket read or write. */
+internal const val SOCKET_TIMEOUT_MILLIS: Long = 60_000L
+
+/**
+ * Shortest finite timeout used when the deadline has already passed.
+ *
+ * A zero timeout means no timeout, so an elapsed deadline still has to name a
+ * positive duration.
+ */
+private const val ELAPSED_DEADLINE_TIMEOUT_MILLIS: Long = 1L
+
+/**
+ * Creates the CIO engine used for model calls.
+ *
+ * Connect, request, and socket limits are the fixed engine timeouts. A call
+ * can still use a shorter deadline through the request timeout.
+ */
+internal fun modelEngine(): HttpClientEngine =
+    CIO.create {
+        applyModelTimeouts(this)
+    }
+
+/**
+ * Writes the fixed connect, request, and socket timeouts onto [config].
+ *
+ * These are the engine defaults. A call deadline can still select a shorter
+ * request timeout later.
+ */
+internal fun applyModelTimeouts(config: CIOEngineConfig) {
+    config.requestTimeout = REQUEST_TIMEOUT_MILLIS
+    config.endpoint.connectTimeout = CONNECT_TIMEOUT_MILLIS
+    config.endpoint.socketTimeout = SOCKET_TIMEOUT_MILLIS
+}
+
+/**
+ * Applies the fixed timeouts, then lets an earlier deadline replace each one.
+ *
+ * The three limits are chosen separately. A deadline that has already passed
+ * leaves only the shortest finite timeout.
+ */
+private fun HttpRequestBuilder.applyCallTimeout(deadline: Instant?) {
+    timeout {
+        connectTimeoutMillis = allowedMillis(CONNECT_TIMEOUT_MILLIS, deadline)
+        requestTimeoutMillis = allowedMillis(REQUEST_TIMEOUT_MILLIS, deadline)
+        socketTimeoutMillis = allowedMillis(SOCKET_TIMEOUT_MILLIS, deadline)
+    }
+}
+
+/**
+ * Returns the timeout that should govern this call.
+ *
+ * A missing deadline keeps [fixed]. A future deadline keeps the smaller of
+ * [fixed] and the remaining time. An elapsed deadline does not become zero.
+ */
+private fun allowedMillis(
+    fixed: Long,
+    deadline: Instant?,
+): Long {
+    val remaining = deadline?.let { (it - Clock.System.now()).inWholeMilliseconds }
+    val limited =
+        when {
+            remaining == null -> fixed
+            remaining <= 0L -> ELAPSED_DEADLINE_TIMEOUT_MILLIS
+            else -> minOf(fixed, remaining)
+        }
+    return limited
+}
 
 /** First success status. */
 private const val HTTP_SUCCESS_START: Int = 200

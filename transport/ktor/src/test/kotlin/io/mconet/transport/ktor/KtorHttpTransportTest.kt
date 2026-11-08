@@ -2,8 +2,10 @@
 
 package io.mconet.transport.ktor
 
+import io.ktor.client.engine.cio.CIOEngineConfig
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -27,6 +29,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
 class KtorHttpTransportTest {
     @Test
@@ -186,6 +191,49 @@ class KtorHttpTransportTest {
         assertEquals(8_192, frames[0].toByteArray().size)
         assertEquals(1, frames[1].toByteArray().size)
         assertEquals(payload.toList(), frames.flatMap { it.toByteArray().toList() })
+        engine.close()
+    }
+
+    @Test
+    fun engineKeepsTheFixedTimeouts() {
+        val config = CIOEngineConfig()
+        applyModelTimeouts(config)
+        assertEquals(10_000L, config.endpoint.connectTimeout)
+        assertEquals(120_000L, config.requestTimeout)
+        assertEquals(60_000L, config.endpoint.socketTimeout)
+        assertEquals(CONNECT_TIMEOUT_MILLIS, config.endpoint.connectTimeout)
+        assertEquals(REQUEST_TIMEOUT_MILLIS, config.requestTimeout)
+        assertEquals(SOCKET_TIMEOUT_MILLIS, config.endpoint.socketTimeout)
+    }
+
+    @Test
+    fun sendLetsAnEarlierDeadlineReplaceTheFixedTimeout() {
+        val seen = mutableListOf<Long?>()
+        val engine =
+            MockEngine { request ->
+                val timeout = request.getCapabilityOrNull(HttpTimeoutCapability)
+                seen += timeout?.connectTimeoutMillis
+                seen += timeout?.requestTimeoutMillis
+                seen += timeout?.socketTimeoutMillis
+                respond("ok", HttpStatusCode.OK)
+            }
+        val transport = KtorHttpTransport(engine)
+        runBlocking {
+            transport.send(sampleRequest(kind = "ok"), TransportContext(deadline = null, maxResponseBodyBytes = 32))
+            transport.send(
+                sampleRequest(kind = "ok"),
+                TransportContext(deadline = Clock.System.now().plus(5.seconds), maxResponseBodyBytes = 32),
+            )
+            transport.send(
+                sampleRequest(kind = "ok"),
+                TransportContext(deadline = Clock.System.now().minus(1.seconds), maxResponseBodyBytes = 32),
+            )
+        }
+        assertEquals(listOf(10_000L, 120_000L, 60_000L), seen.take(3))
+        seen.drop(3).take(3).forEach { timeout ->
+            assertTrue(checkNotNull(timeout) in 1_000L..5_000L)
+        }
+        assertEquals(listOf(1L, 1L, 1L), seen.drop(6))
         engine.close()
     }
 }

@@ -21,7 +21,8 @@ import io.mconet.core.spi.TransportResponseMetadata
  * [payload] must use `protocol.openai.chat-response`, and [metadata] must be a
  * success outcome. Choice text is kept in service order and is not trimmed.
  * Finish reasons must be the same open identifier. A repeated choice index
- * fails. This function does not build a model output and does not recover images.
+ * fails. Image parts become artifacts in wire order. This function does not
+ * build a model output.
  */
 fun parseOpenAiChatCompletionResponse(
     payload: ErasedRuntimeValue,
@@ -48,7 +49,7 @@ fun parseOpenAiChatCompletionResponse(
     }
     return when (val choices = readChoices(body)) {
         is ProcessingResult.Failure -> choices
-        is ProcessingResult.Success -> responseFor(choices.value, body["usage"])
+        is ProcessingResult.Success -> responseFor(choices.value, body["usage"], body)
     }
 }
 
@@ -58,6 +59,7 @@ fun parseOpenAiChatCompletionResponse(
 private fun responseFor(
     choices: List<ChoiceFacts>,
     usage: JsonValue?,
+    body: JsonValue.ObjectValue,
 ): ProcessingResult<ParsedTaskResponse> {
     val reason = sharedReason(choices)
     if (reason is ProcessingResult.Failure) {
@@ -67,12 +69,17 @@ private fun responseFor(
     if (parsedUsage is ProcessingResult.Failure) {
         return parsedUsage
     }
+    val images = chatResponseArtifacts(body)
+    if (images is ProcessingResult.Failure) {
+        return images
+    }
     val text = choices.joinToString(separator = "") { choice -> choice.text }
     return ProcessingResult.Success(
         ParsedTaskResponse(
             text = text,
             finishReason = (reason as ProcessingResult.Success).value,
             usage = (parsedUsage as ProcessingResult.Success).value,
+            artifacts = (images as ProcessingResult.Success).value,
         ),
     )
 }

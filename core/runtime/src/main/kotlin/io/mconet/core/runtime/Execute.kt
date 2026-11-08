@@ -9,6 +9,7 @@ import io.mconet.core.domain.InteractionPhase
 import io.mconet.core.domain.ModelInteractionError
 import io.mconet.core.domain.ModelInteractionErrorCodes
 import io.mconet.core.domain.ModelInteractionException
+import io.mconet.core.domain.ModelOutput
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ProcessingResult
 import io.mconet.core.domain.ResponseByteLimits
@@ -22,6 +23,45 @@ import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+
+/**
+ * Runs one prepared interaction and returns the assembled model output.
+ *
+ * [prepareInteraction] completes authorization before any model send. A unary
+ * call then sends the authorized request, decodes with the decoder fixed
+ * before that send, and parses with the selected adapter. A server stream is
+ * not sent with the unary transport call.
+ *
+ * @throws ModelInteractionException when preparation fails, the transport
+ * cannot complete the call, the response cannot be decoded or parsed, or the
+ * transport outcome is not a unary success or service error.
+ * @throws kotlinx.coroutines.CancellationException when the caller is cancelled.
+ */
+suspend fun execute(
+    request: ModelRequest,
+    options: InteractionOptions,
+    defaultMode: InteractionMode,
+    clientConfiguration: ModelClientConfiguration = ModelClientConfiguration(),
+    integrationServiceAccess: ServiceAccess? = null,
+    componentSources: ExecutionComponentSources = ExecutionComponentSources(),
+): ModelOutput {
+    // Preparation stops on its own failures. A cancelled caller does not send.
+    val prepared =
+        prepareInteraction(
+            request,
+            options,
+            defaultMode,
+            clientConfiguration,
+            integrationServiceAccess,
+            componentSources,
+        )
+    coroutineContext.ensureActive()
+    // A server stream has its own open path. Unary send must not receive it.
+    if (prepared.mode == InteractionMode.serverStream) {
+        return executeServerStream(prepared)
+    }
+    return executeUnary(prepared)
+}
 
 /**
  * Prepares one interaction through authorization and does not send it.
@@ -79,7 +119,7 @@ import kotlin.coroutines.coroutineContext
  * handler fails.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
-suspend fun execute(
+internal suspend fun prepareInteraction(
     request: ModelRequest,
     options: InteractionOptions,
     defaultMode: InteractionMode,

@@ -47,7 +47,7 @@ class AssembleTransportRequestTest {
         val replacement = plan(path = "/ignored")
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =

@@ -51,7 +51,7 @@ class EncodeProtocolPayloadTest {
         val encoder = RecordingEncoder()
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -89,7 +89,7 @@ class EncodeProtocolPayloadTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -122,7 +122,7 @@ class EncodeProtocolPayloadTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -148,7 +148,7 @@ class EncodeProtocolPayloadTest {
     fun rethrowsCancellationFromTheEncoder() {
         assertFailsWith<CancellationException> {
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =

@@ -46,7 +46,7 @@ class RequireSupportedBodySigningModeTest {
     fun acceptsNoneAndAppliesTheHandlerOnce() {
         val handler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         runBlocking {
-            execute(
+            prepareInteraction(
                 request(),
                 options(handler, validatedMode = "none", returnedMode = "hmac-secret"),
                 InteractionMode.unary,
@@ -67,7 +67,7 @@ class RequireSupportedBodySigningModeTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         options(handler, validatedMode = rejected, returnedMode = "none"),
                         InteractionMode.unary,
@@ -94,7 +94,7 @@ class RequireSupportedBodySigningModeTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         options(handler, validatedMode = "None", returnedMode = "none"),
                         InteractionMode.unary,

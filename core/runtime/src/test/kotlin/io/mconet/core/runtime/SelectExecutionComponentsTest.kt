@@ -176,7 +176,7 @@ class SelectExecutionComponentsTest {
         val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
         val selected =
             runBlocking {
-                execute(
+                prepareInteraction(
                     requestWithAccess(),
                     InteractionOptions(
                         components =
@@ -219,7 +219,7 @@ class SelectExecutionComponentsTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         requestWithAccess(),
                         InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = supportingAdapter())),
                         InteractionMode.of("extension.secret"),

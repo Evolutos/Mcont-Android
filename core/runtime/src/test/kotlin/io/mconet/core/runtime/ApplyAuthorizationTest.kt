@@ -64,7 +64,7 @@ class ApplyAuthorizationTest {
             }
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     options(handler),
                     InteractionMode.unary,
@@ -98,7 +98,7 @@ class ApplyAuthorizationTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         options(handler),
                         InteractionMode.unary,
@@ -136,7 +136,7 @@ class ApplyAuthorizationTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         options(handler),
                         InteractionMode.unary,
@@ -168,7 +168,7 @@ class ApplyAuthorizationTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         options(handler),
                         InteractionMode.unary,
@@ -196,7 +196,7 @@ class ApplyAuthorizationTest {
             }
         assertFailsWith<CancellationException> {
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     options(handler),
                     InteractionMode.unary,

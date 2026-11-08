@@ -47,7 +47,7 @@ class ValidateExecutionContractsTest {
     fun acceptsANonJsonPlanWhenThePortsMatch() {
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -75,7 +75,7 @@ class ValidateExecutionContractsTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -111,7 +111,7 @@ class ValidateExecutionContractsTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -144,7 +144,7 @@ class ValidateExecutionContractsTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components = RuntimeComponents(taskProtocolAdapter = adapter(setOf(capability))),
@@ -178,7 +178,7 @@ class ValidateExecutionContractsTest {
             )
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =

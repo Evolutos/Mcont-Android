@@ -46,7 +46,7 @@ class PublishPreAuthorizationTest {
         val handler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         val secret = "pre-authorization-secret"
         runBlocking {
-            execute(
+            prepareInteraction(
                 request(secret),
                 InteractionOptions(
                     monitor = monitor,

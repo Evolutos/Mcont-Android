@@ -64,7 +64,7 @@ class BuildProtocolRequestTest {
             }
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(imageId),
                     InteractionOptions(
                         components =
@@ -104,7 +104,7 @@ class BuildProtocolRequestTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(null),
                         InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = adapter)),
                         InteractionMode.unary,

@@ -59,7 +59,7 @@ class ExecuteInteractionTest {
         val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
         val explicit =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     ready(
                         InteractionOptions(
@@ -75,7 +75,7 @@ class ExecuteInteractionTest {
         val fallback =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request,
                         ready(InteractionOptions()),
                         InteractionMode.of("extension.mode"),
@@ -106,7 +106,7 @@ class ExecuteInteractionTest {
             )
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(),
                     ready(options),
                     InteractionMode.unary,
@@ -135,7 +135,7 @@ class ExecuteInteractionTest {
         val request = textRequest(requestAccess)
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     ready(InteractionOptions()),
                     InteractionMode.unary,
@@ -179,7 +179,7 @@ class ExecuteInteractionTest {
         assertFailsWith<CancellationException> {
             runBlocking {
                 coroutineContext.job.cancel()
-                execute(request, InteractionOptions(), InteractionMode.unary)
+                prepareInteraction(request, InteractionOptions(), InteractionMode.unary)
             }
         }
 
@@ -194,7 +194,7 @@ class ExecuteInteractionTest {
         val expired =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         textRequest(),
                         InteractionOptions(deadline = Instant.DISTANT_PAST),
                         InteractionMode.unary,
@@ -203,7 +203,7 @@ class ExecuteInteractionTest {
             }
         val future =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(),
                     ready(InteractionOptions(deadline = Instant.DISTANT_FUTURE)),
                     InteractionMode.unary,
@@ -240,7 +240,7 @@ class ExecuteInteractionTest {
 
         val thrown =
             assertFailsWith<ModelInteractionException> {
-                runBlocking { execute(request, InteractionOptions(), InteractionMode.unary) }
+                runBlocking { prepareInteraction(request, InteractionOptions(), InteractionMode.unary) }
             }
 
         // The entry uses the normalization failure. No component is selected.
@@ -255,7 +255,7 @@ class ExecuteInteractionTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         textRequest(),
                         InteractionOptions(mode = InteractionMode.serverStream),
                         InteractionMode.unary,
@@ -279,7 +279,7 @@ class ExecuteInteractionTest {
         val clientReader = FakeServerStreamReader(OpenIdentifier.of("protocol.client"))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(),
                     ready(
                         InteractionOptions(
@@ -307,7 +307,7 @@ class ExecuteInteractionTest {
         val clientReader = FakeServerStreamReader(OpenIdentifier.of("protocol.client"))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(),
                     ready(InteractionOptions(mode = InteractionMode.serverStream)),
                     InteractionMode.unary,
@@ -330,7 +330,7 @@ class ExecuteInteractionTest {
         val reader = FakeServerStreamReader(OpenIdentifier.of("protocol.reader"))
         val unary =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(),
                     ready(InteractionOptions(components = RuntimeComponents(serverStreamReader = reader))),
                     InteractionMode.unary,
@@ -340,7 +340,7 @@ class ExecuteInteractionTest {
         val extension =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(textRequest(), ready(InteractionOptions()), InteractionMode.of("extension.mode"))
+                    prepareInteraction(textRequest(), ready(InteractionOptions()), InteractionMode.of("extension.mode"))
                 }
             }
 

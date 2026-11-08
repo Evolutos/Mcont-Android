@@ -63,7 +63,7 @@ class PrepareExecutionPlanTest {
         val adapter = PlanningAdapter(ProcessingResult.Success(plan))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     InteractionOptions(
                         policy = CompatibilityPolicy.strict,
@@ -106,7 +106,7 @@ class PrepareExecutionPlanTest {
         val adapter = PlanningAdapter(ProcessingResult.Success(plan))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(completeAccess()),
                     InteractionOptions(
                         mode = InteractionMode.serverStream,
@@ -147,7 +147,7 @@ class PrepareExecutionPlanTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         textRequest(completeAccess()),
                         InteractionOptions(
                             mode = InteractionMode.of("extension.secret"),
@@ -178,7 +178,7 @@ class PrepareExecutionPlanTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         textRequest(completeAccess()),
                         InteractionOptions(
                             components =

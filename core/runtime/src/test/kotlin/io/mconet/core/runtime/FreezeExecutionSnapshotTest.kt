@@ -56,7 +56,7 @@ class FreezeExecutionSnapshotTest {
         val handler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         val unary =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -71,7 +71,7 @@ class FreezeExecutionSnapshotTest {
             }
         val stream =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -113,7 +113,7 @@ class FreezeExecutionSnapshotTest {
         val clientHandler = FakeAuthorizationHandler(OpenIdentifier.of("authorization.client"))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -152,7 +152,7 @@ class FreezeExecutionSnapshotTest {
         val handler = CountingHandler()
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(components = RuntimeComponents(taskProtocolAdapter = supportingAdapter())),
                     InteractionMode.unary,

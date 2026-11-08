@@ -56,7 +56,7 @@ class SelectTaskProtocolAdapterTest {
         val request = request()
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     InteractionOptions(
                         mode = InteractionMode.serverStream,
@@ -94,7 +94,7 @@ class SelectTaskProtocolAdapterTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -128,7 +128,7 @@ class SelectTaskProtocolAdapterTest {
         val request = request()
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     InteractionOptions(
                         components =
@@ -168,7 +168,7 @@ class SelectTaskProtocolAdapterTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(components = RuntimeComponents(modelIntegrationResolver = resolver)),
                         InteractionMode.unary,
@@ -188,7 +188,7 @@ class SelectTaskProtocolAdapterTest {
     fun failsWhenNeitherAdapterNorResolverIsSupplied() {
         val thrown =
             assertFailsWith<ModelInteractionException> {
-                runBlocking { execute(request(), InteractionOptions(), InteractionMode.unary) }
+                runBlocking { prepareInteraction(request(), InteractionOptions(), InteractionMode.unary) }
             }
 
         // Missing integration is a configuration failure. The protocol is not treated as unsupported.
@@ -206,7 +206,7 @@ class SelectTaskProtocolAdapterTest {
         val clientAdapter = recordingAdapter(supported = true)
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -239,7 +239,7 @@ class SelectTaskProtocolAdapterTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             mode = InteractionMode.serverStream,

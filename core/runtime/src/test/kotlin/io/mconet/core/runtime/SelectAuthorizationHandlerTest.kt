@@ -44,7 +44,7 @@ class SelectAuthorizationHandlerTest {
         val match = FakeAuthorizationHandler(OpenIdentifier.of("authorization.api-key"))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(),
                     InteractionOptions(
                         components =
@@ -72,7 +72,7 @@ class SelectAuthorizationHandlerTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -104,7 +104,7 @@ class SelectAuthorizationHandlerTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =
@@ -135,7 +135,7 @@ class SelectAuthorizationHandlerTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(),
                         InteractionOptions(
                             components =

@@ -53,7 +53,7 @@ class MaterializeImageArtifactsTest {
         val request = request()
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     ready(handler),
                     InteractionMode.unary,
@@ -78,7 +78,7 @@ class MaterializeImageArtifactsTest {
         val imageId = OpenIdentifier.of("artifact.inline")
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(
                         listOf(ImageArtifact.Inline(imageId, original, "image/png")),
                         listOf(message(imageId)),
@@ -109,7 +109,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(
                             listOf(ImageArtifact.Inline(imageId, ImmutableBytes.copyOf(byteArrayOf(1, 2)), "image/png")),
                             listOf(message(imageId)),
@@ -140,7 +140,7 @@ class MaterializeImageArtifactsTest {
         val source = request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId)))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     source,
                     ready(),
                     InteractionMode.unary,
@@ -167,7 +167,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(),
                         InteractionMode.unary,
@@ -192,7 +192,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(handler),
                         InteractionMode.unary,
@@ -229,7 +229,7 @@ class MaterializeImageArtifactsTest {
             }
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     source,
                     ready(handler),
                     InteractionMode.unary,
@@ -262,7 +262,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(),
                         InteractionMode.unary,
@@ -290,7 +290,7 @@ class MaterializeImageArtifactsTest {
             }
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                     ready(),
                     InteractionMode.unary,
@@ -317,7 +317,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(),
                         InteractionMode.unary,
@@ -345,7 +345,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(),
                         InteractionMode.unary,
@@ -370,7 +370,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(listOf(ImageArtifact.Uri(imageId, uri)), listOf(message(imageId))),
                         ready(),
                         InteractionMode.unary,
@@ -401,7 +401,7 @@ class MaterializeImageArtifactsTest {
             }
         assertFailsWith<ModelInteractionException> {
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(
                         listOf(
                             ImageArtifact.Uri(first, UriValue.parse("https://images.example/a")!!),
@@ -428,7 +428,7 @@ class MaterializeImageArtifactsTest {
         val reader = FakeImageSourceReader { _, _ -> throw CancellationException("stopped") }
         assertFailsWith<CancellationException> {
             runBlocking {
-                execute(
+                prepareInteraction(
                     request(
                         listOf(ImageArtifact.Uri(imageId, UriValue.parse("https://images.example/a")!!)),
                         listOf(message(imageId)),
@@ -459,7 +459,7 @@ class MaterializeImageArtifactsTest {
         val error =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         request(
                             listOf(ImageArtifact.Uri(imageId, UriValue.parse("https://images.example/photo.png")!!)),
                             listOf(message(imageId)),

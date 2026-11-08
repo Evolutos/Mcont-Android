@@ -293,7 +293,7 @@ class DefaultServiceAccessResolverTest {
         val request = textRequest(requestAccess)
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     InteractionOptions(
                         serviceAccessOverride = ServiceAccess(projectId = "override-project"),
@@ -343,7 +343,7 @@ class DefaultServiceAccessResolverTest {
         val request = textRequest(null)
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     request,
                     InteractionOptions(
                         serviceAccessOverride = overrideAccess,
@@ -390,7 +390,7 @@ class DefaultServiceAccessResolverTest {
         val clientResolver = RecordingAccessResolver(ProcessingResult.Success(produced))
         val prepared =
             runBlocking {
-                execute(
+                prepareInteraction(
                     textRequest(null),
                     InteractionOptions(
                         components =
@@ -429,7 +429,7 @@ class DefaultServiceAccessResolverTest {
         val thrown =
             assertFailsWith<ModelInteractionException> {
                 runBlocking {
-                    execute(
+                    prepareInteraction(
                         textRequest(null),
                         InteractionOptions(),
                         InteractionMode.unary,

@@ -113,7 +113,7 @@ internal class TextStreamExecution(
         driver = coroutineContext.job
         if (closed()) {
             // The closed check is the last act before a model read. Nothing is sent.
-            publishFailure(ModelInteractionException(clientClosed()))
+            publishFailure(ModelInteractionException(clientClosedError()))
             return
         }
         try {
@@ -285,19 +285,6 @@ private class Failed(
     /** Failure shared with [TextStreamInteraction.output]. */
     val error: Throwable,
 )
-
-/**
- * Returns the failure for a client that is closed before the read starts.
- */
-private fun clientClosed(): ModelInteractionError {
-    // The message does not include the request. No model call has been made.
-    return ModelInteractionError(
-        code = ModelInteractionErrorCodes.CLIENT_CLOSED,
-        category = ErrorCategory.invalidRequest,
-        phase = InteractionPhase.validation,
-        message = "The client is closed and cannot accept a new request.",
-    )
-}
 
 /**
  * Returns the failure for a second collection of the same stream.

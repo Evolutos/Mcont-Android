@@ -48,7 +48,7 @@ class PrepareOpenAiChatCompletionPlanTest {
         assertEquals("none", success.value.bodySigningMode)
         assertEquals("protocol.openai.chat-request", success.value.requestTypeId.value)
         assertEquals("protocol.openai.chat-response", success.value.successTypeId.value)
-        assertEquals("protocol.openai.chat-error", success.value.errorTypeId.value)
+        assertEquals("json.value", success.value.errorTypeId.value)
         assertEquals(strict, compatible)
         assertSame(source, authorization.source)
         assertEquals(0, reads)

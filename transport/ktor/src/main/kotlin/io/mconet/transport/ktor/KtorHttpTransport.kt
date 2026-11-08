@@ -108,7 +108,12 @@ class KtorHttpTransport internal constructor(
         ComponentDescriptor(
             name = "ktor-http-transport",
             version = "1.0.0",
-            capabilities = setOf(OpenIdentifier.of("transport.http")),
+            capabilities =
+                setOf(
+                    OpenIdentifier.of("transport.http"),
+                    // A chat stream plan requires this capability from one selected component.
+                    OpenIdentifier.of("server_stream"),
+                ),
             source = ComponentDescriptor.BUILTIN,
         )
 

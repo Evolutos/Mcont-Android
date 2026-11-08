@@ -20,7 +20,8 @@ import io.mconet.core.spi.ProtocolExecutionPlan
  * A matching request plans `POST /chat/completions` with media type
  * `application/json`, suffix `json`, and [bodySigningMode] `none`. The request
  * and success ports are the chat request and chat response. The error port is
- * the chat error. [policy] does not add or remove fields. No credential is read.
+ * `json.value`, which is the generic error decoder. [policy] does not add or
+ * remove fields. No credential is read.
  * A missing endpoint returns [ModelInteractionErrorCodes.MISSING_SERVICE_ENDPOINT].
  * A missing authorization returns [ModelInteractionErrorCodes.MISSING_AUTHORIZATION].
  */
@@ -178,5 +179,5 @@ private const val CHAT_REQUEST_TYPE: String = "protocol.openai.chat-request"
 /** Decoded chat success port. */
 private const val CHAT_RESPONSE_TYPE: String = "protocol.openai.chat-response"
 
-/** Decoded chat error port. */
-private const val CHAT_ERROR_TYPE: String = "protocol.openai.chat-error"
+/** Decoded error port. The generic JSON decoder publishes this id. */
+private const val CHAT_ERROR_TYPE: String = "json.value"

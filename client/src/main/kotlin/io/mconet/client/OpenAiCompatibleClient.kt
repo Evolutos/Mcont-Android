@@ -30,6 +30,8 @@ import io.mconet.transport.ktor.KtorImageSourceReader
  * is used; otherwise the reader shares the transport engine. [close] closes
  * that transport and rejects later calls. An injected image reader is not closed.
  * The protocol is not derived from the model name or the endpoint.
+ * A null component slot keeps the chat default. A non-null slot replaces
+ * that slot, and an empty handler list removes the three chat handlers.
  */
 fun openAiCompatibleClient(
     target: ModelTarget,
@@ -50,7 +52,7 @@ fun openAiCompatibleClient(
         ModelClientConfiguration(
             defaultTarget = target,
             defaultServiceAccess = serviceAccess,
-            components = chatComponents(transport, adapter),
+            components = chatComponents(transport, adapter).overriddenBy(configuration.components),
             imageSourceReader = imageReader,
             maxImageBytes = configuration.maxImageBytes,
         )
@@ -93,6 +95,28 @@ private fun chatComponents(
                 ApiKeyHeaderAuthorizationHandler(),
                 BearerAuthorizationHandler(),
             ),
+    )
+}
+
+/**
+ * Returns the chat components with each non-null slot from [caller] replacing it.
+ *
+ * A null slot keeps the chat component. An empty [RuntimeComponents.authorizationHandlers]
+ * list is present, so it removes the chat handlers instead of keeping them.
+ */
+private fun RuntimeComponents.overriddenBy(caller: RuntimeComponents): RuntimeComponents {
+    // Each slot is replaced as a whole. A lower slot is not merged field by field.
+    return RuntimeComponents(
+        modelIntegrationResolver = caller.modelIntegrationResolver ?: modelIntegrationResolver,
+        taskProtocolAdapter = caller.taskProtocolAdapter ?: taskProtocolAdapter,
+        serviceAccessResolver = caller.serviceAccessResolver ?: serviceAccessResolver,
+        payloadEncoder = caller.payloadEncoder ?: payloadEncoder,
+        successPayloadDecoder = caller.successPayloadDecoder ?: successPayloadDecoder,
+        errorPayloadDecoder = caller.errorPayloadDecoder ?: errorPayloadDecoder,
+        transport = caller.transport ?: transport,
+        serverStreamReader = caller.serverStreamReader ?: serverStreamReader,
+        authorizationHandlerResolver = caller.authorizationHandlerResolver ?: authorizationHandlerResolver,
+        authorizationHandlers = caller.authorizationHandlers ?: authorizationHandlers,
     )
 }
 

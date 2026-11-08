@@ -47,7 +47,11 @@ import kotlin.coroutines.coroutineContext
  * the integration tier and the SDK defaults. An explicit interaction or client
  * instance is kept even when a lower tier also has one. Its port must then
  * match the plan, and every plan capability must be declared by one of those
- * four components. The plan media type is not required to be JSON.
+ * four components. The plan media type is not required to be JSON. The
+ * execution snapshot is then frozen. Request images are read after that
+ * snapshot and before any credential: inline bytes are copied, a data URI is
+ * decoded locally, and an http(s) URI uses [ModelClientConfiguration.imageSourceReader]
+ * with [ModelClientConfiguration.maxImageBytes]. An empty catalog is not read.
  *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
@@ -58,8 +62,8 @@ import kotlin.coroutines.coroutineContext
  * @throws ModelInteractionException when the request structure is invalid, the
  * deadline has expired, resolved access is incomplete, planning fails, or the
  * mode is outside unary and server stream, or one of the four roles cannot
- * be filled by a single component, a selected port does not match the plan, or
- * a required capability is absent.
+ * be filled by a single component, a selected port does not match the plan, a
+ * required capability is absent, or a request image cannot be stored.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(
@@ -104,8 +108,15 @@ suspend fun execute(
             clientConfiguration.components,
             resolved.executionPlan,
         )
+    // Image bytes are read after the snapshot and before any credential or model send.
+    val materializedRequest =
+        materializeImageArtifacts(
+            resolved.plannedRequest,
+            clientConfiguration.imageSourceReader,
+            clientConfiguration.maxImageBytes,
+        )
     return PreparedInteraction(
-        request = resolved.plannedRequest,
+        request = materializedRequest,
         sourceRequest = request,
         mode = resolved.settings.mode,
         policy = resolved.settings.policy,

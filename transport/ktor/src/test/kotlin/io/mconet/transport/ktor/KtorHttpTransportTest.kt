@@ -2,10 +2,10 @@
 
 package io.mconet.transport.ktor
 
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
@@ -25,24 +25,22 @@ class KtorHttpTransportTest {
     @Test
     fun sendMapsSuccessAndServiceErrorWithoutParsingTheBody() {
         val requests = mutableListOf<HttpRequestData>()
-        val client =
-            HttpClient(
-                MockEngine { request ->
-                    requests += request
-                    val status =
-                        if (request.url.parameters["kind"] == "fail") {
-                            HttpStatusCode.InternalServerError
-                        } else {
-                            HttpStatusCode.Created
-                        }
-                    respond(
-                        content = byteArrayOf(1, 2),
-                        status = status,
-                        headers = headersOf("X-Trace", "kept"),
-                    )
-                },
-            )
-        val transport = KtorHttpTransport(client)
+        val engine =
+            MockEngine { request ->
+                requests += request
+                val status =
+                    if (request.url.parameters["kind"] == "fail") {
+                        HttpStatusCode.InternalServerError
+                    } else {
+                        HttpStatusCode.Created
+                    }
+                respond(
+                    content = byteArrayOf(1, 2),
+                    status = status,
+                    headers = headersOf("X-Trace", "kept"),
+                )
+            }
+        val transport = KtorHttpTransport(engine)
         val context = TransportContext(deadline = null, maxResponseBodyBytes = 64)
         val success =
             runBlocking {
@@ -66,7 +64,39 @@ class KtorHttpTransportTest {
         assertEquals("marked", observed.headers["x-kind"])
         val body = assertIs<OutgoingContent.ByteArrayContent>(observed.body)
         assertEquals(listOf(9.toByte()), body.bytes().toList())
-        client.close()
+        engine.close()
+    }
+
+    @Test
+    fun sendLeavesARedirectOnTheOriginalCall() {
+        val engine =
+            MockEngine { request ->
+                if (request.url.encodedPath == "/next") {
+                    respond("followed", HttpStatusCode.OK)
+                } else {
+                    respond(
+                        content = "stay",
+                        status = HttpStatusCode.Found,
+                        headers = headersOf(HttpHeaders.Location, "https://models.example/next"),
+                    )
+                }
+            }
+        val transport = KtorHttpTransport(engine)
+        val response =
+            runBlocking {
+                transport.send(
+                    TransportRequest(
+                        method = "GET",
+                        url = UriValue.absolute("https://models.example/v1"),
+                    ),
+                    TransportContext(deadline = null, maxResponseBodyBytes = 32),
+                )
+            }
+        assertEquals(1, engine.requestHistory.size)
+        assertEquals(TransportOutcome.serviceError, response.metadata.outcome)
+        assertEquals(302, response.metadata.statusCode)
+        assertEquals("stay", response.body.toByteArray().decodeToString())
+        engine.close()
     }
 }
 

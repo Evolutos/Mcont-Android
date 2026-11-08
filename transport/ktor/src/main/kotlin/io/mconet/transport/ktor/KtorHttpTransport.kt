@@ -3,6 +3,7 @@
 package io.mconet.transport.ktor
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -22,15 +23,23 @@ import io.mconet.core.spi.TransportResponseMetadata
 /**
  * HTTP transport that sends one model request through a Ktor client.
  *
- * The client is supplied by the caller. This type maps the HTTP status onto a
- * transport outcome and returns the body bytes unchanged. It does not parse an
- * error body and it does not select an authorization handler.
+ * The client is created from [engine] with redirects disabled. A 3xx response
+ * stays on this call so the body and headers are not sent to another URL.
+ * Statuses map onto a transport outcome. The body bytes are returned unchanged.
+ * This type does not parse an error body and it does not select an authorization
+ * handler.
  *
- * @param httpClient client that performs the call.
+ * @param engine engine that performs the call.
  */
 class KtorHttpTransport(
-    private val httpClient: HttpClient,
+    engine: HttpClientEngine,
 ) : Transport {
+    private val httpClient: HttpClient =
+        HttpClient(engine) {
+            // Model calls must not follow a 3xx response.
+            followRedirects = false
+        }
+
     override val descriptor: ComponentDescriptor =
         ComponentDescriptor(
             name = "ktor-http-transport",

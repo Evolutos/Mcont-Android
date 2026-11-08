@@ -30,3 +30,16 @@ dependencyResolutionManagement {
 rootProject.name = "mconet-kotlin-sdk"
 
 includeBuild("build-logic")
+
+include(
+    ":core:domain",
+    ":core:spi",
+    ":core:runtime",
+    ":codec:json",
+    ":authorization:standard",
+    ":integration:openai:chat-completions",
+    ":transport:ktor",
+    ":client",
+    ":testing",
+    ":examples:text-chat",
+)

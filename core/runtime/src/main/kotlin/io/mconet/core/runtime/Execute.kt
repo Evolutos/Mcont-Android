@@ -12,16 +12,18 @@ import io.mconet.core.domain.ModelInteractionException
 import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ProcessingResult
 import io.mconet.core.domain.ResponseByteLimits
+import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
 import io.mconet.core.spi.RuntimeComponents
 import io.mconet.core.spi.ServerStreamReader
+import io.mconet.core.spi.ServiceAccessResolver
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Clock
 
 /**
- * Resolves steps 1 through 4 of one interaction and does not send it.
+ * Resolves steps 1 through 7 of one interaction and does not send it.
  *
  * The request is normalized first. [options] then supplies the mode, the
  * compatibility strategy, and any byte ceiling the caller set. A missing mode
@@ -29,13 +31,21 @@ import kotlin.time.Clock
  * A missing ceiling uses [ResponseByteLimits]. The request target and task stay
  * on the request and are not replaced from [clientConfiguration].
  *
+ * Service access is resolved after the adapter is selected. The call resolver
+ * replaces the client resolver, and either one replaces [DefaultServiceAccessResolver].
+ * The default merger is not run after an injected resolver. [integrationServiceAccess]
+ * is the lowest of the four layers and is null when the caller omitted it. The
+ * merged access is kept beside the request. This step does not write it onto
+ * the request and does not read a credential.
+ *
  * An already cancelled caller stops with [kotlinx.coroutines.CancellationException].
  * A deadline that is already due stops with a timeout error. A server stream
  * with no reader then stops with [ModelInteractionErrorCodes.MISSING_SERVER_STREAM_READER]
  * before an adapter can be asked whether it supports the call. Neither path
  * sends a model request. A future deadline is kept for the later transport context.
  *
- * @throws ModelInteractionException when the request structure is invalid or the deadline has expired.
+ * @throws ModelInteractionException when the request structure is invalid, the
+ * deadline has expired, or resolved access has no endpoint or authorization.
  * @throws kotlinx.coroutines.CancellationException when the caller is already cancelled.
  */
 suspend fun execute(
@@ -43,6 +53,7 @@ suspend fun execute(
     options: InteractionOptions,
     defaultMode: InteractionMode,
     clientConfiguration: ModelClientConfiguration = ModelClientConfiguration(),
+    integrationServiceAccess: ServiceAccess? = null,
 ): PreparedInteraction {
     // An already cancelled caller stops before validation or any later send.
     coroutineContext.ensureActive()
@@ -72,13 +83,23 @@ suspend fun execute(
             options.components,
             clientConfiguration.components,
         )
-    // supports reads the task descriptor. A rejected adapter does not reach preparePlan.
+    // supports reads the task descriptor. A rejected adapter does not reach access resolution.
     val taskProtocolAdapter =
         selectTaskProtocolAdapter(
             normalizedRequest,
             mode,
             options.components,
             clientConfiguration.components,
+        )
+    // An injected resolver replaces the default. Its result is not merged again.
+    val serviceAccessResolver = selectServiceAccessResolver(options.components, clientConfiguration.components)
+    val resolvedServiceAccess =
+        resolveServiceAccess(
+            serviceAccessResolver,
+            normalizedRequest,
+            options,
+            clientConfiguration,
+            integrationServiceAccess,
         )
     return PreparedInteraction(
         request = normalizedRequest,
@@ -91,9 +112,55 @@ suspend fun execute(
         deadline = deadline,
         serverStreamReader = serverStreamReader,
         taskProtocolAdapter = taskProtocolAdapter,
+        serviceAccessResolver = serviceAccessResolver,
+        resolvedServiceAccess = resolvedServiceAccess,
         clientConfiguration = clientConfiguration,
         options = options,
     )
+}
+
+/**
+ * Returns the access produced by [resolver].
+ *
+ * A failure is thrown unchanged. The request is not modified and no second
+ * merge is applied to a successful result.
+ *
+ * @throws ModelInteractionException when [resolver] returns a failure.
+ */
+private fun resolveServiceAccess(
+    resolver: ServiceAccessResolver,
+    request: ModelRequest,
+    options: InteractionOptions,
+    clientConfiguration: ModelClientConfiguration,
+    integrationServiceAccess: ServiceAccess?,
+): ServiceAccess {
+    // The four arguments are the documented layers, from highest to lowest.
+    return when (
+        val resolved =
+            resolver.resolve(
+                options.serviceAccessOverride,
+                request.serviceAccess,
+                clientConfiguration.defaultServiceAccess,
+                integrationServiceAccess,
+            )
+    ) {
+        is ProcessingResult.Failure -> throw ModelInteractionException(resolved.error)
+        is ProcessingResult.Success -> resolved.value
+    }
+}
+
+/**
+ * Returns the access resolver for this call.
+ *
+ * The call slot replaces the client slot. When both are absent, the built-in
+ * merger is used. The selected resolver is the only one invoked.
+ */
+private fun selectServiceAccessResolver(
+    options: RuntimeComponents,
+    client: RuntimeComponents,
+): ServiceAccessResolver {
+    // A new default instance is stateless. It is not combined with another resolver.
+    return options.serviceAccessResolver ?: client.serviceAccessResolver ?: DefaultServiceAccessResolver()
 }
 
 /**

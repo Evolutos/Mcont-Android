@@ -2,6 +2,7 @@
 
 package io.mconet.core.runtime
 
+import io.mconet.core.domain.Authorization
 import io.mconet.core.domain.CompatibilityPolicy
 import io.mconet.core.domain.ConversationTask
 import io.mconet.core.domain.ErrorCategory
@@ -113,7 +114,11 @@ class ExecuteInteractionTest {
      */
     @Test
     fun doesNotReplaceRequestAccessWithTheClientDefault() {
-        val requestAccess = ServiceAccess(endpoint = UriValue.absolute("https://request.example/v1"))
+        val requestAccess =
+            ServiceAccess(
+                endpoint = UriValue.absolute("https://request.example/v1"),
+                authorization = TestAuthorization,
+            )
         val clientAccess = ServiceAccess(endpoint = UriValue.absolute("https://client.example/v1"))
         val request = textRequest(requestAccess)
         val prepared =
@@ -126,8 +131,10 @@ class ExecuteInteractionTest {
                 )
             }
 
-        // Field merging belongs to a later stage. This stage only keeps the request layer.
+        // The merged access is stored beside the request. The request layer is not replaced.
         assertSame(requestAccess, prepared.request.serviceAccess)
+        assertEquals(requestAccess.endpoint, prepared.resolvedServiceAccess.endpoint)
+        assertSame(TestAuthorization, prepared.resolvedServiceAccess.authorization)
         assertEquals(CompatibilityPolicy.compatible, prepared.policy)
         assertNull(prepared.deadline)
         assertEquals(ResponseByteLimits.MAX_RESPONSE_BODY_BYTES, prepared.maxResponseBodyBytes)
@@ -380,7 +387,7 @@ class ExecuteInteractionTest {
     /**
      * Returns a text request whose protocol and task type are outside the chat family.
      */
-    private fun textRequest(access: ServiceAccess? = null): ModelRequest {
+    private fun textRequest(access: ServiceAccess? = completeAccess()): ModelRequest {
         // The unusual protocol must survive configuration. This helper does not add an image.
         val target =
             ModelTarget(
@@ -394,5 +401,26 @@ class ExecuteInteractionTest {
                 messages = listOf(TextMessage(OpenIdentifier.of("message.user"), "hello")),
             )
         return ModelRequest(target, task, access)
+    }
+
+    /**
+     * Returns access that has both fields the default resolver requires.
+     */
+    private fun completeAccess(): ServiceAccess {
+        // The endpoint and authorization let a later success path pass access resolution.
+        return ServiceAccess(
+            endpoint = UriValue.absolute("https://vendor.example/v1"),
+            authorization = TestAuthorization,
+        )
+    }
+
+    /**
+     * Authorization description used only to complete a service-access layer.
+     */
+    private object TestAuthorization : Authorization {
+        /**
+         * Scheme that no handler is asked to apply in these tests.
+         */
+        override val kind: OpenIdentifier = OpenIdentifier.of("authorization.test")
     }
 }

@@ -5,9 +5,11 @@ package io.mconet.core.runtime
 import io.mconet.core.domain.CompatibilityPolicy
 import io.mconet.core.domain.InteractionMode
 import io.mconet.core.domain.ModelRequest
+import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.spi.InteractionOptions
 import io.mconet.core.spi.ModelClientConfiguration
 import io.mconet.core.spi.ServerStreamReader
+import io.mconet.core.spi.ServiceAccessResolver
 import io.mconet.core.spi.TaskProtocolAdapter
 import kotlin.time.Instant
 
@@ -22,7 +24,10 @@ import kotlin.time.Instant
  * only for [InteractionMode.serverStream]; every other mode keeps it null even
  * when a reader was configured. The request target and task are not replaced
  * by [clientConfiguration]. [taskProtocolAdapter] is the adapter selected for
- * this call. This value does not prepare a plan and does not send a model request.
+ * this call. [serviceAccessResolver] is the resolver that produced
+ * [resolvedServiceAccess]. The request copy still carries its own access layer;
+ * the merged access is not written onto it yet. This value does not prepare a
+ * plan and does not send a model request.
  */
 class PreparedInteraction internal constructor(
     /** Normalized request for this call. */
@@ -45,6 +50,10 @@ class PreparedInteraction internal constructor(
     val serverStreamReader: ServerStreamReader?,
     /** Adapter selected for this call. */
     val taskProtocolAdapter: TaskProtocolAdapter,
+    /** Resolver that produced [resolvedServiceAccess]. */
+    val serviceAccessResolver: ServiceAccessResolver,
+    /** Access merged from the four layers. It is not yet written onto [request]. */
+    val resolvedServiceAccess: ServiceAccess,
     /** Client defaults visible to later stages. */
     val clientConfiguration: ModelClientConfiguration,
     /** Options supplied for this call. */

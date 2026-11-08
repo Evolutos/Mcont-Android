@@ -2,6 +2,7 @@
 
 package io.mconet.core.runtime
 
+import io.mconet.core.domain.Authorization
 import io.mconet.core.domain.CompatibilityPolicy
 import io.mconet.core.domain.ConversationTask
 import io.mconet.core.domain.ErrorCategory
@@ -14,8 +15,10 @@ import io.mconet.core.domain.ModelRequest
 import io.mconet.core.domain.ModelTarget
 import io.mconet.core.domain.OpenIdentifier
 import io.mconet.core.domain.ProcessingResult
+import io.mconet.core.domain.ServiceAccess
 import io.mconet.core.domain.TaskDescriptor
 import io.mconet.core.domain.TextMessage
+import io.mconet.core.domain.UriValue
 import io.mconet.core.spi.ComponentDescriptor
 import io.mconet.core.spi.ErasedRuntimeValue
 import io.mconet.core.spi.InteractionOptions
@@ -249,7 +252,28 @@ class SelectTaskProtocolAdapterTest {
                 descriptor = TaskDescriptor(OpenIdentifier.of("task.vendor.custom")),
                 messages = listOf(TextMessage(OpenIdentifier.of("message.user"), "hello")),
             )
-        return ModelRequest(target, task)
+        return ModelRequest(target, task, completeAccess())
+    }
+
+    /**
+     * Returns access that has both fields the default resolver requires.
+     */
+    private fun completeAccess(): ServiceAccess {
+        // Success paths now resolve access. This layer supplies the two required fields.
+        return ServiceAccess(
+            endpoint = UriValue.absolute("https://vendor.example/v1"),
+            authorization = TestAuthorization,
+        )
+    }
+
+    /**
+     * Authorization description used only to complete a service-access layer.
+     */
+    private object TestAuthorization : Authorization {
+        /**
+         * Scheme that no handler is asked to apply in these tests.
+         */
+        override val kind: OpenIdentifier = OpenIdentifier.of("authorization.test")
     }
 
     /**

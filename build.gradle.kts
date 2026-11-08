@@ -6,6 +6,26 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
 
+plugins {
+    alias(libs.plugins.binary.compatibility.validator)
+}
+
+apiValidation {
+    ignoredProjects.addAll(
+        listOf(
+            "domain",
+            "spi",
+            "runtime",
+            "json",
+            "standard",
+            "chat-completions",
+            "ktor",
+            "testing",
+            "text-chat",
+        ),
+    )
+}
+
 val coreProjects = listOf(":core:domain", ":core:spi", ":core:runtime")
 
 abstract class DependencyDirectionCheck : DefaultTask() {

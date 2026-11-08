@@ -55,7 +55,7 @@ import kotlin.time.Instant
  * @param manageEngine whether closing this transport also closes [engine].
  */
 class KtorHttpTransport internal constructor(
-    engine: HttpClientEngine,
+    private val engine: HttpClientEngine,
     manageEngine: Boolean,
 ) : Transport,
     StreamingByteTransport {
@@ -91,6 +91,17 @@ class KtorHttpTransport internal constructor(
      */
     fun close() {
         httpClient.close()
+    }
+
+    /**
+     * Returns an engine view for an image reader that shares [engine].
+     *
+     * Closing the view does not close [engine]. [close] still closes it when
+     * this transport created the engine.
+     */
+    internal fun imageEngine(): HttpClientEngine {
+        // The image client must not close the model engine a second time.
+        return SharedEngine(engine)
     }
 
     override val descriptor: ComponentDescriptor =

@@ -37,6 +37,13 @@ import java.net.URI
 class KtorImageSourceReader(
     engine: HttpClientEngine,
 ) : ImageSourceReader {
+    /**
+     * Reads images through the engine owned by [transport].
+     *
+     * Closing [transport] closes that engine. This reader does not close it.
+     */
+    constructor(transport: KtorHttpTransport) : this(transport.imageEngine())
+
     private val httpClient: HttpClient =
         HttpClient(engine) {
             // Redirects are followed only after the next URL is checked.

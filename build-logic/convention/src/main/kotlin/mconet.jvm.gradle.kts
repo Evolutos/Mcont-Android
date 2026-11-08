@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 plugins {
     id("org.jetbrains.kotlin.jvm")
     `java-library`
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 group = checkNotNull(findProperty("group") as String?) {
